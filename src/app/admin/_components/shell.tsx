@@ -61,7 +61,7 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
       { key: "categories", href: "/admin/categories", label: "Categories", icon: FolderTree, permission: "catalog:write" },
       { key: "preparation", href: "/admin/catalogue-preparation", label: "Catalogue checklist", icon: ListChecks, permission: "catalog:read" },
       { key: "reviews", href: "/admin/product-reviews", label: "Product reviews", icon: ClipboardCheck, permission: "catalog:read" },
-      { key: "import", href: "/admin/import", label: "Import products", icon: Upload, permission: "catalog:write" },
+      { key: "import", href: "/admin/import", label: "Bulk import", icon: Upload, permission: "catalog:write" },
     ],
   },
   {

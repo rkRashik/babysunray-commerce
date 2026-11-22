@@ -34,9 +34,13 @@ type Props = {
   confirm?: string;
   /** A small inline button, for a quick action in a table row. */
   compact?: boolean;
+  /** Beside the submit button, for example a Cancel link back to the page the form edits. */
+  secondary?: React.ReactNode;
+  /** Keeps the buttons in view at the bottom of the screen while a long form scrolls. */
+  sticky?: boolean;
 };
 
-export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, children, variant = "primary", confirm, compact = false }: Props) {
+export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, children, variant = "primary", confirm, compact = false, secondary, sticky = false }: Props) {
   const [state, formAction] = useActionState(async (previous: FormState, form: FormData): Promise<FormState> => {
     try {
       return await action(previous, form);
@@ -72,10 +76,11 @@ export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, c
         </p>
       ) : null}
       {state.link ? <OneTimeLink link={state.link} note={state.linkNote} /> : null}
-      {cancel ? (
-        <div className="flex flex-wrap gap-2">
+      {cancel || secondary || sticky ? (
+        <div className={`flex flex-wrap gap-2${sticky ? " of-actionbar" : ""}`}>
           <Submit label={submitLabel} variant={variant} compact={compact} />
-          <CancelButton onCancel={cancel} />
+          {cancel ? <CancelButton onCancel={cancel} /> : null}
+          {secondary}
         </div>
       ) : (
         <Submit label={submitLabel} variant={variant} compact={compact} />
@@ -114,6 +119,10 @@ function Submit({ label, variant, compact }: { label: string; variant: "primary"
 }
 
 /** The value to show: what was typed before an error, else the initial value. */
+export function useFieldValue(name: string, initial: string | undefined): string {
+  return useValue(name, initial);
+}
+
 function useValue(name: string, initial: string | undefined): string {
   const typed = useContext(Values);
   return typed ? (typed[name] ?? "") : (initial ?? "");
@@ -255,7 +264,20 @@ export function SelectField({ name, label, options, defaultValue, hint }: { name
 }
 
 /** An input for a table cell, named by its column and row header (aria-label), keeping typed values after an error. */
-export function CellInput({ name, label, defaultValue, inputMode = "decimal" }: { name: string; label: string; defaultValue?: string; inputMode?: "decimal" | "numeric" | "text" }) {
+export function CellInput({
+  name,
+  label,
+  defaultValue,
+  inputMode = "decimal",
+  disabled,
+}: {
+  name: string;
+  label: string;
+  defaultValue?: string;
+  inputMode?: "decimal" | "numeric" | "text";
+  /** Not sent with the form (a column the Owner removed). */
+  disabled?: boolean;
+}) {
   const value = useValue(name, defaultValue);
-  return <input type="text" name={name} aria-label={label} inputMode={inputMode} autoComplete="off" defaultValue={value} className="of-input w-20 px-2" />;
+  return <input type="text" name={name} aria-label={label} inputMode={inputMode} autoComplete="off" defaultValue={value} disabled={disabled} className="of-input w-20 px-2" />;
 }

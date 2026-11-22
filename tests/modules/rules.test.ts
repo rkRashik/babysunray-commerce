@@ -3,6 +3,7 @@ import { validateActor } from "../../src/modules/actor";
 import {
   normalizeSku,
   optionalText,
+  validateColour,
   validateId,
   validatePricePaisa,
   validateSlug,
@@ -86,6 +87,19 @@ describe("catalogue values", () => {
   it("accepts UUID identifiers only", () => {
     expect(validateId("0B9E6F0A-1C2D-4E5F-8A9B-0C1D2E3F4A5B", "id")).toBe("0b9e6f0a-1c2d-4e5f-8a9b-0c1d2e3f4a5b");
     expect(codeOf(() => validateId("1", "id"))).toBe("INVALID_INPUT");
+  });
+});
+
+describe("validateColour", () => {
+  it("keeps colour names, including ones with digits, and empties", () => {
+    expect(validateColour(" Navy ")).toBe("Navy");
+    expect(validateColour("নীল")).toBe("নীল");
+    expect(validateColour("Navy 2")).toBe("Navy 2");
+    expect(validateColour("  ")).toBeNull();
+    expect(validateColour(undefined)).toBeNull();
+  });
+  it("refuses a price typed into the colour field", () => {
+    for (const price of ["850", "850.50", "1,200", "৳850", "৳ 850", "Tk 850", "850 tk", "BDT 1200", "850/-", "৮৫০"]) expect(codeOf(() => validateColour(price)), price).toBe("INVALID_INPUT");
   });
 });
 

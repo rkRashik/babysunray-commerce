@@ -5,7 +5,8 @@ import { getDb } from "@/db/client";
 import { getProductWithVariants, listCategories } from "@/modules/catalogue/service";
 import { DomainError } from "@/modules/domain-error";
 import { updateProductAction } from "../../../actions";
-import { ActionForm, Checkbox, Field, SelectField } from "../../../_components/action-form";
+import { ActionForm, Checkbox, Field } from "../../../_components/action-form";
+import { CategoryPicker } from "../../_components/category-picker";
 import { UnsavedChangesGuard } from "../../../_components/editable-section";
 import { LanguageTabs } from "../../../_components/language-tabs";
 import { AdminShell, Section, productTitle } from "../../../_components/shell";
@@ -20,6 +21,11 @@ const empty = (values: (string | null)[]) => values.filter((v) => !v || v.trim()
 // generated: an empty language stays empty and the readiness checklist says so.
 export default async function EditProductPage({ params }: { params: Promise<{ productId: string }> }) {
   await requireAdmin("catalog:read", "catalog:write");
+  const cancelLink = (href: string) => (
+    <Link href={href} className="of-btn of-btn-line">
+      Cancel
+    </Link>
+  );
   const { productId } = await params;
   const db = getDb();
   const product = await getProductWithVariants(db, productId).catch((error: unknown) => {
@@ -45,14 +51,14 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
   }
 
   return (
-    <AdminShell title="Edit details" breadcrumbs={crumbs}>
+    <AdminShell title="Edit details" breadcrumbs={crumbs} description="Names, description, fabric, care and where the product appears, in English and Bangla.">
       <Section title="Product details">
         <p className="text-sm text-gray-700">
           Web address: <span className="font-mono">{product.slug}</span> (cannot be changed). Empty a field to remove it; at least one name must remain. Write each language yourself:
           nothing is translated automatically.
         </p>
         <UnsavedChangesGuard>
-        <ActionForm action={updateProductAction} idempotencyKey={randomUUID()} hidden={{ productId: product.id, version: String(product.version) }} submitLabel="Save changes">
+        <ActionForm action={updateProductAction} idempotencyKey={randomUUID()} hidden={{ productId: product.id, version: String(product.version) }} submitLabel="Save changes" secondary={cancelLink(back)} sticky>
           <LanguageTabs
             emptyEn={empty([product.nameEn, product.descriptionEn, product.fabricEn, product.careEn])}
             emptyBn={empty([product.nameBn, product.descriptionBn, product.fabricBn, product.careBn])}
@@ -88,19 +94,14 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
             defaultChecked={product.fabricConfirmedAt !== null}
           />
           <h3 className="border-t border-gray-200 pt-4 text-sm font-bold">Where it appears</h3>
-          <SelectField
-            name="categoryId"
-            label="Category"
+          <CategoryPicker
             defaultValue={product.categoryId ?? ""}
-            options={[{ value: "", label: "No category" }, ...categories.map((c) => ({ value: c.id, label: c.nameEn ?? c.nameBn ?? c.slug, lang: c.nameEn ? undefined : "bn" }))]}
-            hint="Categories are created under Categories."
+            options={categories.map((c) => ({ id: c.id, label: c.nameEn ?? c.nameBn ?? c.slug, bangla: !c.nameEn && Boolean(c.nameBn) }))}
+            canCreate
           />
           <Checkbox name="featured" label="Featured (shown first in the storefront preview)" defaultChecked={product.featured} />
         </ActionForm>
         </UnsavedChangesGuard>
-        <Link href={back} className="of-btn of-btn-line of-btn-sm">
-          Cancel
-        </Link>
       </Section>
     </AdminShell>
   );

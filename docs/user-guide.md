@@ -50,7 +50,7 @@ On a **phone**, the most used pages are at the bottom of the screen: **Dashboard
 | Menu group | What's inside |
 |---|---|
 | **Daily work** | Dashboard, Orders, Products, Stock counts |
-| **Catalogue** | Categories, Catalogue checklist, Product reviews, Import products |
+| **Catalogue** | Categories, Catalogue checklist, Product reviews, Bulk import |
 | **Money and records** | Reports, Exports |
 | **Launch and setup** | Store setup, Storefront preview, Policies, Shop acceptance, Launch readiness |
 | **Settings** | Store settings, Delivery charges, Payment methods, Publication requirements, Staff & access, Account security, Photo storage |
@@ -227,17 +227,21 @@ A new product is a **draft** — customers can't see it yet.
 
 ### Finishing the product
 
-The product's page starts with an **overview**: the first photo, whether customers can see the product, how many variants it has, the units on hand and available, and **the one thing to do next**, with a button that goes straight there (for example *Next: add a product photo* with **Add photos**, or *Next: add the size chart measurements* with **Add measurements**). **See all** lists everything still needed. The row of buttons under it jumps to each part of the page, in the order they appear:
+The product's page starts with an **overview**: the first photo, whether customers can see the product, its price, how many variants it has, the units on hand and available, its category, and **the one thing to do next**, with a button that goes straight there (for example *Next: add a product photo* with **Add photos**). The row of buttons under it jumps to each part of the page.
+
+On a computer the page has two columns: the work on the left, and **Publishing** on the right, beside it. On a phone Publishing comes after the rest.
 
 | Part | What to do |
 |---|---|
-| **Photos** | Upload photos and describe each one in English and Bangla. They come first: they are what customers look at first. |
-| **Size chart** | Measurements in centimetres for each size |
-| **Variants and stock** | Each size/colour is a *variant* with its own code (SKU) and price. On a phone each variant is a card with its available, reserved and on-hand units and a **Stock** button. **Add a variant** opens the form (it is already open for a product with no variants). Click a SKU to receive or adjust its stock. |
-| **Publishing** | Three steps: complete the information, mark it reviewed, publish. A finished step shows a tick. In the checklist, what is still missing is listed; what is done folds into one **N done** line you can open. |
-| **Details** | Description, fabric, care instructions, size guidance, category — change them with **Edit details** at the top. If you type something and try to leave without saving, you are asked first. |
+| **Photos** | The photos as customers will see them, the first marked **Main**. **Manage photos** opens the photos page (see below). |
+| **Variants and stock** | Each size/colour is a *variant* with its own code (SKU) and price. **Add a variant** asks for the size, colour and price first, then the SKU; **Suggest a code from the size and colour** fills the SKU in for you (you can change it; it must be unique and cannot be changed later). Write a colour name in **Colour** (for example *Navy*) and the price only in **Price**: a colour that looks like a price is refused. Click a SKU to receive or adjust its stock. **Edit** opens a variant's own page, where you change its size, colour or price, and where **Deactivate this variant** waits behind its own button (it cannot be undone here). |
+| **Size chart** | Measurements in centimetres for each size. **Edit size chart** shows only the measurements in use; tick another (for example *Sleeve*) to add its column, or untick one to remove it when you save. |
+| **Details** | Description, fabric, care instructions, size guidance, category — change them with **Edit details** at the top. If you type something and try to leave without saving, you are asked first. If the category you need does not exist yet, press **New category** beside the category list: it is created and chosen without leaving the page, and what you typed stays. |
+| **Publishing** | Three steps: complete the information, mark it reviewed, publish. A finished step shows a tick. The checklist lists only what is still missing, each with a **Fix** link to where it is done; what is done folds into one **N done** line you can open. |
 
-**Archive this product** is at the bottom, behind its own button, because it cannot be undone here.
+**Archive this product** is under Publishing, behind its own button, because it cannot be undone here.
+
+**The photos page** shows the photos in the order customers see them, the first one marked **Main photo**. Under each photo: **Show photo N first**, **Move photo N up** and **Move photo N down** change the order with one press. **Edit photo N** opens its English and Bangla descriptions, **Replace** and **Remove**. Add photos one at a time with **Add a photo** beside the grid.
 
 > **Fabric:** only write what you can prove (the care label or the supplier's paper). Avoid words like "organic" or "100% safe" without proof. Tick the confirmation box once it's correct.
 

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -92,7 +93,18 @@ export default async function PhotosPage({ params, searchParams }: Props) {
   const problem = typeof error === "string" ? (UPLOAD_ERRORS[error] ?? UPLOAD_ERRORS.failed) : null;
 
   return (
-    <AdminShell title="Photos" breadcrumbs={crumbs} notice={noticeFor(done)}>
+    <AdminShell
+      title="Photos"
+      breadcrumbs={crumbs}
+      notice={noticeFor(done)}
+      wide
+      description={`The order here is the order customers see. ${product.media.length} of at most ${MAX_PRODUCT_PHOTOS} photos.`}
+      actions={
+        <Link href={back} className="of-btn of-btn-line">
+          Back to the product
+        </Link>
+      }
+    >
       {problem ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
           {problem}
@@ -103,84 +115,88 @@ export default async function PhotosPage({ params, searchParams }: Props) {
           Photos cannot be stored or shown on this server: {storage.problem} Product photos are kept outside the project, in a folder you choose or a private storage bucket (runbook, Product photos).
         </p>
       ) : null}
+      {!draft ? <p className="text-sm text-gray-700">This product is {product.status}, so its photos cannot change.</p> : null}
 
-      <Section title={`Photos (${product.media.length} of at most ${MAX_PRODUCT_PHOTOS})`}>
-        {product.media.length === 0 ? <p className="text-sm text-gray-700">No photos yet. The first photo is the one lists show.</p> : null}
-        <ol className="space-y-4" aria-label="Photos in order">
-          {product.media.map((m, i) => (
-            <li key={m.id} className="space-y-3 rounded border border-gray-300 p-3" data-testid={`photo-${i}`}>
-              <div className="flex flex-wrap items-start gap-3">
-                {/* Private photos come from the Owner-only media route; Next.js image optimisation would fetch them without the session. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`/admin/media/${m.id}?w=320`}
-                  alt={m.altEn ?? `Photo ${i + 1} (no English description yet)`}
-                  width={160}
-                  height={Math.round((160 * m.height) / m.width)}
-                  className="rounded border border-gray-300 bg-gray-100"
-                />
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                  <dt className="text-gray-600">Position</dt>
-                  <dd>{i + 1}{i === 0 ? " (shown first)" : ""}</dd>
-                  <dt className="text-gray-600">Stored</dt>
-                  <dd>
-                    {m.contentType.replace("image/", "").toUpperCase()}, {m.width} × {m.height} px, {Math.ceil(m.byteSize / 1024)} KB
-                  </dd>
-                  <dt className="text-gray-600">Descriptions</dt>
-                  <dd>
+      <div className="of-split" style={{ "--side-rows": 1 } as React.CSSProperties}>
+        <Section title={`Photos (${product.media.length} of at most ${MAX_PRODUCT_PHOTOS})`}>
+          {product.media.length === 0 ? <p className="text-sm text-gray-700">No photos yet. The first photo is the one lists and the shop show first.</p> : null}
+          <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Photos in order">
+            {product.media.map((m, i) => (
+              <li key={m.id} className="flex flex-col overflow-hidden rounded-2xl border border-gray-300 bg-white" data-testid={`photo-${i}`}>
+                <div className="relative bg-[var(--color-sf-mist)]">
+                  {/* Private photos come from the Owner-only media route; Next.js image optimisation would fetch them without the session. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/admin/media/${m.id}?w=640`} alt={m.altEn ?? `Photo ${i + 1} (no English description yet)`} className="aspect-[4/5] w-full object-cover" />
+                  <span className="absolute top-2 left-2 rounded-lg bg-white/95 px-2 py-0.5 text-sm font-semibold shadow-sm">{i === 0 ? "1 · Main photo" : i + 1}</span>
+                </div>
+                <div className="flex flex-1 flex-col gap-3 p-3">
+                  <div className="space-y-1 text-sm">
                     <LanguageStatus en={m.altEn} bn={m.altBn} />
-                  </dd>
-                </dl>
-              </div>
-              {draft ? (
-                <>
-                  <ActionForm action={describePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id }} submitLabel="Save descriptions" variant="secondary">
-                    <Field name="altEn" label="What the photo shows (English)" maxLength={300} defaultValue={m.altEn ?? ""} />
-                    <Field name="altBn" label="What the photo shows (Bangla)" maxLength={300} lang="bn" defaultValue={m.altBn ?? ""} />
-                  </ActionForm>
-                  <div className="flex flex-wrap gap-2">
-                    {i > 0 ? (
-                      <>
-                        <ActionForm action={movePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id, direction: "first" }} submitLabel={`Show photo ${i + 1} first`} variant="secondary" />
-                        <ActionForm action={movePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id, direction: "up" }} submitLabel={`Move photo ${i + 1} up`} variant="secondary" />
-                      </>
-                    ) : null}
-                    {i < product.media.length - 1 ? (
-                      <ActionForm action={movePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id, direction: "down" }} submitLabel={`Move photo ${i + 1} down`} variant="secondary" />
-                    ) : null}
+                    <p className="text-xs text-gray-600">
+                      {m.contentType.replace("image/", "").toUpperCase()}, {m.width} × {m.height} px, {Math.ceil(m.byteSize / 1024)} KB
+                    </p>
                   </div>
-                  {storage.ok ? (
-                    <details className="rounded border border-gray-200 p-2">
-                      <summary className="cursor-pointer text-sm">Replace photo {i + 1}</summary>
-                      <UploadForm productId={product.id} version={product.version} replaceMediaId={m.id} label="New photo" />
-                    </details>
+                  {draft ? (
+                    <>
+                      {/* Order: always visible, one press each (no dragging needed; works with a keyboard and on a phone). */}
+                      <div className="flex flex-wrap gap-2">
+                        {i > 0 ? (
+                          <>
+                            <ActionForm action={movePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id, direction: "first" }} submitLabel={`Show photo ${i + 1} first`} variant="secondary" compact />
+                            <ActionForm action={movePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id, direction: "up" }} submitLabel={`Move photo ${i + 1} up`} variant="secondary" compact />
+                          </>
+                        ) : null}
+                        {i < product.media.length - 1 ? (
+                          <ActionForm action={movePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id, direction: "down" }} submitLabel={`Move photo ${i + 1} down`} variant="secondary" compact />
+                        ) : null}
+                      </div>
+                      <details className="of-panel mt-auto">
+                        <summary>
+                          Edit photo {i + 1}
+                          <ChevronDown aria-hidden="true" size={16} />
+                        </summary>
+                        <div className="of-panel-body space-y-5">
+                          <ActionForm action={describePhotoAction} idempotencyKey={randomUUID()} hidden={{ ...ref, mediaId: m.id }} submitLabel="Save descriptions" variant="secondary">
+                            <Field name="altEn" label="What the photo shows (English)" maxLength={300} defaultValue={m.altEn ?? ""} />
+                            <Field name="altBn" label="What the photo shows (Bangla)" maxLength={300} lang="bn" defaultValue={m.altBn ?? ""} />
+                          </ActionForm>
+                          {storage.ok ? (
+                            <div className="space-y-2 border-t border-gray-200 pt-4">
+                              <h3 className="text-sm font-bold">Replace photo {i + 1}</h3>
+                              <UploadForm productId={product.id} version={product.version} replaceMediaId={m.id} label="New photo" />
+                            </div>
+                          ) : null}
+                          <div className="space-y-2 border-t border-gray-200 pt-4">
+                            <h3 className="text-sm font-bold text-red-800">Remove photo {i + 1}</h3>
+                            <ActionForm
+                              action={removePhotoAction}
+                              idempotencyKey={randomUUID()}
+                              hidden={{ ...ref, mediaId: m.id }}
+                              submitLabel={`Remove photo ${i + 1}`}
+                              variant="secondary"
+                              confirm="Remove this photo? Its stored file is deleted and cannot be brought back here. Keep your own original."
+                            >
+                              <Checkbox name="confirmRemove" label={`Yes, remove photo ${i + 1} and delete its stored file`} />
+                            </ActionForm>
+                          </div>
+                        </div>
+                      </details>
+                    </>
                   ) : null}
-                  <ActionForm
-                    action={removePhotoAction}
-                    idempotencyKey={randomUUID()}
-                    hidden={{ ...ref, mediaId: m.id }}
-                    submitLabel={`Remove photo ${i + 1}`}
-                    variant="secondary"
-                    confirm="Remove this photo? Its stored file is deleted and cannot be brought back here. Keep your own original."
-                  >
-                    <Checkbox name="confirmRemove" label={`Yes, remove photo ${i + 1} and delete its stored file`} />
-                  </ActionForm>
-                </>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      </Section>
-
-      {draft && storage.ok && product.media.length < MAX_PRODUCT_PHOTOS ? (
-        <Section title="Add a photo">
-          <UploadForm productId={product.id} version={product.version} label="Photo" />
+                </div>
+              </li>
+            ))}
+          </ol>
         </Section>
-      ) : null}
-      {!draft ? <p className="text-sm text-gray-700">This product is archived, so its photos cannot change.</p> : null}
-      <Link href={back} className="inline-flex min-h-11 items-center text-sm underline lg:min-h-0">
-        Back to the product
-      </Link>
+
+        {draft && storage.ok && product.media.length < MAX_PRODUCT_PHOTOS ? (
+          <div className="of-side">
+            <Section title="Add a photo">
+              <UploadForm productId={product.id} version={product.version} label="Photo" />
+            </Section>
+          </div>
+        ) : null}
+      </div>
     </AdminShell>
   );
 }

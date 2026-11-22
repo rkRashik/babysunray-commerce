@@ -198,23 +198,29 @@ export async function ProductView({ lang, surface, scope, slug, from: rawFrom, p
           </section>
 
           <div className="space-y-2.5">
-            <Fold title={t.description} open>
-              <p className="whitespace-pre-line">{description ?? <span className="text-sf-ink-2">{t.missingLanguage}</span>}</p>
-            </Fold>
-            {surface === "shop" && product.fabricConfirmedAt === null ? null : (
-              <Fold title={t.fabric}>
-                {product.fabricConfirmedAt === null && (product.fabricEn || product.fabricBn) ? (
-                  <p className="rounded-xl border-2 border-dashed border-sf-line-strong px-3 py-2 text-sf-ink-2" data-testid="fabric-hidden">
-                    {t.fabricUnconfirmed}
-                  </p>
-                ) : (
-                  <p className="whitespace-pre-line">{fabric ?? <span className="text-sf-ink-2">{t.missingLanguage}</span>}</p>
-                )}
+            {/* A section with no text in this language is left out rather than shown with a placeholder; the Admin product page
+                and its checklist say what is missing. */}
+            {description ? (
+              <Fold title={t.description} open>
+                <p className="whitespace-pre-line">{description}</p>
               </Fold>
-            )}
-            <Fold title={t.care}>
-              <p className="whitespace-pre-line">{care ?? <span className="text-sf-ink-2">{t.missingLanguage}</span>}</p>
-            </Fold>
+            ) : null}
+            {fabric ? (
+              <Fold title={t.fabric}>
+                <p className="whitespace-pre-line">{fabric}</p>
+              </Fold>
+            ) : surface !== "shop" && product.fabricConfirmedAt === null && (product.fabricEn || product.fabricBn) ? (
+              <Fold title={t.fabric}>
+                <p className="rounded-xl border-2 border-dashed border-sf-line-strong px-3 py-2 text-sf-ink-2" data-testid="fabric-hidden">
+                  {t.fabricUnconfirmed}
+                </p>
+              </Fold>
+            ) : null}
+            {care ? (
+              <Fold title={t.care}>
+                <p className="whitespace-pre-line">{care}</p>
+              </Fold>
+            ) : null}
             <Fold title={t.delivery}>
               <p>{t.deliveryNote}</p>
               {policies.length ? (

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../../src/db/database";
 import type { Principal } from "../../src/modules/auth/principal";
 import { createCategoryOnce, replaceMeasurementsOnce, updateCategoryOnce, updateProductOnce, updateVariantOnce } from "../../src/modules/catalogue/operations";
-import { archiveProduct, getProductWithVariants, updateProduct } from "../../src/modules/catalogue/service";
+import { archiveProduct, categoryProductCounts, getProductWithVariants, updateProduct } from "../../src/modules/catalogue/service";
 import { receiveStock } from "../../src/modules/inventory/service";
 import { setDeliveryZoneOnce, submitOrderOnce } from "../../src/modules/orders/operations";
 import { clearAuthState, count, createTestAuth, createVerifiedOwner } from "../support/auth";
@@ -104,6 +104,17 @@ describe("categories", () => {
     expect(await errorCodeOf(edit(product.id, { categoryId: "not-a-uuid" }))).toBe("INVALID_INPUT");
     const { value: none } = await edit(product.id, { categoryId: null });
     expect(none.category).toBeNull();
+  });
+
+  it("count their draft and published products, leaving archived ones out", async () => {
+    const { value: category } = await createCategoryOnce(db, owner, key(), { slug: `count-cat-${Date.now().toString(36)}`, nameEn: "Fictional counted" });
+    const kept = await draft();
+    const gone = await draft();
+    await edit(kept.id, { categoryId: category.id });
+    const { value: moved } = await edit(gone.id, { categoryId: category.id });
+    expect((await categoryProductCounts(db)).get(category.id)).toEqual({ drafts: 2, published: 0 });
+    await archiveProduct(db, moved.id);
+    expect((await categoryProductCounts(db)).get(category.id)).toEqual({ drafts: 1, published: 0 });
   });
 });
 

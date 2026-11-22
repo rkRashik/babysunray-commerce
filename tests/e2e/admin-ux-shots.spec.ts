@@ -58,14 +58,20 @@ async function seedCatalogue(): Promise<string[]> {
         skus.push(`${sku}-${k}`);
       }
       const file = PHOTOS && seed.photo ? path.join(PHOTOS, `${seed.photo}-1.jpg`) : null;
-      if (file && existsSync(file)) {
-        const image = readFileSync(file);
+      // Without licensed demo photos, plain tinted stand-ins (fictional, generated here), so photo layouts can be judged.
+      const tints = [{ r: 226, g: 214, b: 198 }, { r: 214, g: 226, b: 216 }, { r: 232, g: 220, b: 230 }];
+      const count = seed.en === "Grey Button Romper" ? 3 : 1;
+      for (let n = 0; n < (seed.photo ? count : 0); n += 1) {
+        const image =
+          file && existsSync(file) && n === 0
+            ? readFileSync(file)
+            : await sharp({ create: { width: 800, height: 1000, channels: 3, background: tints[(i + n) % tints.length] } }).jpeg().toBuffer();
         const { width, height } = await sharp(image).metadata();
         const key = `${randomBytes(16).toString("hex")}.jpg`;
         writeFileSync(path.join(process.env.E2E_MEDIA_DIR!, key), image);
         await db.query(
-          "insert into product_media (product_id, storage_key, content_type, byte_size, width, height, sha256, alt_en, alt_bn, position, created_by_user_id) values ($1, $2, 'image/jpeg', $3, $4, $5, $6, $7, $8, 0, $9)",
-          [productId, key, image.length, width, height, createHash("sha256").update(image).digest("hex"), `${seed.en} (demo photo)`, seed.complete ? "ডেমো ছবি" : null, owner],
+          "insert into product_media (product_id, storage_key, content_type, byte_size, width, height, sha256, alt_en, alt_bn, position, created_by_user_id) values ($1, $2, 'image/jpeg', $3, $4, $5, $6, $7, $8, $10, $9)",
+          [productId, key, image.length, width, height, createHash("sha256").update(image).digest("hex"), `${seed.en} (demo photo ${n + 1})`, seed.complete ? "ডেমো ছবি" : null, owner, n],
         );
       }
       if (seed.status) await db.query("update products set status = $2 where id = $1", [productId, seed.status]);
@@ -118,7 +124,7 @@ test("Admin operational UX review screenshots (opt-in: ADMIN_SHOTS_DIR)", async 
   let romperId = "";
   try {
     // The approved wordmark's spelling, so the name and the logo agree in every screenshot.
-    await named.query("insert into store_settings (id, store_name) values (1, 'BabySunray') on conflict (id) do update set store_name = excluded.store_name");
+    await named.query("insert into store_settings (id, store_name, contact_email) values (1, 'BabySunray', 'team.fictionalshop@example.com') on conflict (id) do update set store_name = excluded.store_name, contact_email = excluded.contact_email");
     ({ slug: romperSlug, id: romperId } = (await named.query<{ slug: string; id: string }>("select slug, id from products where name_en = 'Grey Button Romper' order by created_at desc limit 1")).rows[0]);
   } finally {
     await named.end();
@@ -226,6 +232,20 @@ test("Admin operational UX review screenshots (opt-in: ADMIN_SHOTS_DIR)", async 
   await capture(page, "desktop-60-order-detail.png", "One order (dispatched, COD to collect)", "Orders · desktop");
   await page.goto(`/admin/products/${romperId}`);
   await capture(page, "desktop-42-product.png", "One product: content, checklist, variants and stock", "Products · desktop");
+  await page.goto(`/admin/products/${romperId}/photos`);
+  await capture(page, "desktop-43-photos.png", "Photos: a 4:5 grid in customer order, main photo marked, order buttons on each, editing behind Edit photo", "Products · desktop");
+  await page.goto(`/admin/products/${romperId}/measurements`);
+  await capture(page, "desktop-44-size-chart.png", "Size chart: only the measurements in use; the rest one tick away", "Products · desktop");
+  await page.goto(`/admin/products/${romperId}/edit`);
+  await page.getByRole("button", { name: "New category" }).click();
+  await page.getByRole("dialog").getByLabel("Name (English)").fill("Baby sets");
+  await capture(page, "desktop-45-edit-new-category.png", "Edit details: a missing category is created in a dialog without leaving the page", "Products · desktop", false);
+  await page.goto("/admin/categories");
+  await capture(page, "desktop-46-categories.png", "Categories: a readable list with product counts; editing only after Edit", "Products · desktop");
+  await page.getByRole("button", { name: /^Edit / }).first().click();
+  await capture(page, "desktop-47-category-edit.png", "Categories: one category in edit mode with Save names and Cancel", "Products · desktop");
+  await page.goto(`/admin/storefront-preview/en/products/${romperSlug}`);
+  await capture(page, "desktop-48-storefront-product.png", "Storefront preview product page: empty sections hidden, footer email on one line", "Products · desktop");
   await page.goto("/admin/settings/store");
   await capture(page, "desktop-50-store-settings.png", "Store settings: saved details, logo and customer account emails", "Settings · desktop");
   const edit = page.getByRole("button", { name: "Edit details" });
@@ -284,6 +304,10 @@ test("Admin operational UX review screenshots (opt-in: ADMIN_SHOTS_DIR)", async 
   await capture(mobile, "phone-60-order-detail.png", "One order on a phone", "Phone");
   await mobile.goto(`/admin/products/${romperId}`);
   await capture(mobile, "phone-42-product.png", "One product on a phone", "Phone");
+  await mobile.goto(`/admin/products/${romperId}/photos`);
+  await capture(mobile, "phone-43-photos.png", "Photos on a phone", "Phone");
+  await mobile.goto("/admin/categories");
+  await capture(mobile, "phone-46-categories.png", "Categories on a phone", "Phone");
   await mobile.goto("/admin/settings/store");
   await capture(mobile, "phone-50-store-settings.png", "Store settings on a phone", "Phone");
   await mobile.getByRole("navigation", { name: "Quick links" }).getByRole("button", { name: "Menu" }).tap();

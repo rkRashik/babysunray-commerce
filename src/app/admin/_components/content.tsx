@@ -61,7 +61,16 @@ export function readinessGroups<T extends { id: string; basis: ReadinessBasis }>
 }
 
 /** The product's checklist with its progress. It never publishes; the product page shows what publishing still needs. */
-export function ReadinessList({ items, rule }: { items: ReadinessItem[]; rule: { items: readonly string[] } | null }) {
+export function ReadinessList({
+  items,
+  rule,
+  fix,
+}: {
+  items: ReadinessItem[];
+  rule: { items: readonly string[] } | null;
+  /** Where to fix a missing item (a page or a part of this one); without it the item is text only. */
+  fix?: (id: string) => { href: string; label: string } | null;
+}) {
   const groups: Group[] = readinessGroups(items, rule);
   const required = groups[0].items;
   const done = required.filter((i) => i.met).length;
@@ -77,7 +86,7 @@ export function ReadinessList({ items, rule }: { items: ReadinessItem[]; rule: {
           <div className="h-full rounded-full bg-[var(--color-sf-sun)]" style={{ width: `${required.length ? Math.round((done / required.length) * 100) : 100}%` }} />
         </div>
       </div>
-      <p className="text-sm text-gray-700">This checklist only shows what is missing. Publishing is a separate step on this page.</p>
+      <p className="text-sm text-gray-700">This checklist only shows what is missing.</p>
       {groups.map((g) => {
         if (!g.items.length) return null;
         const row = (i: ReadinessItem) => (
@@ -85,10 +94,16 @@ export function ReadinessList({ items, rule }: { items: ReadinessItem[]; rule: {
             <span aria-hidden="true" className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${i.met ? "bg-green-700 text-white" : "text-gray-400"}`}>
               {i.met ? <Check size={13} strokeWidth={3} /> : <Circle size={18} strokeWidth={2} />}
             </span>
-            <span>
+            <span className="min-w-0 flex-1">
               <span className="font-medium">{i.label}</span> <span className="sr-only">{i.met ? "(done)" : "(not done)"}</span>
               <span className="text-gray-700"> — {i.detail}</span>
             </span>
+            {!i.met && fix?.(i.id) ? (
+              <a href={fix(i.id)!.href} className="-my-2 inline-flex min-h-11 shrink-0 items-center self-start px-1 text-sm font-semibold underline underline-offset-4 lg:my-0 lg:min-h-0">
+                {fix(i.id)!.label}
+                <span className="sr-only">: {i.label}</span>
+              </a>
+            ) : null}
           </li>
         );
         const open = g.items.filter((i) => !i.met);

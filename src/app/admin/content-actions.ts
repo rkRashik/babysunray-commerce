@@ -52,6 +52,20 @@ export async function createCategoryAction(_: FormState, form: FormData): Promis
   redirect("/admin/categories?done=category-created");
 }
 
+/**
+ * Creates a category from a product's edit page and answers with it instead of leaving the page, so the product's
+ * unsaved edits stay in their form. Same permission, validation and idempotency as the Categories page.
+ */
+export async function createCategoryInlineAction(form: FormData): Promise<{ category?: { id: string; label: string; bangla: boolean }; error?: string }> {
+  const principal = await requireAdmin("catalog:write");
+  try {
+    const { value } = await createCategoryOnce(getDb(), principal, text(form, "idempotencyKey"), { slug: text(form, "slug"), nameEn: optional(form, "nameEn"), nameBn: optional(form, "nameBn") });
+    return { category: { id: value.id, label: value.nameEn ?? value.nameBn ?? value.slug, bangla: !value.nameEn && Boolean(value.nameBn) } };
+  } catch (error) {
+    return { error: formError(error, form).error };
+  }
+}
+
 export async function updateCategoryAction(_: FormState, form: FormData): Promise<FormState> {
   const principal = await requireAdmin("catalog:write");
   try {

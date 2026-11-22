@@ -100,16 +100,23 @@ test("edit a variant's price exactly, without changing its stock", async ({ page
 test("archive and deactivate ask first; cancelling changes nothing", async ({ page }) => {
   const { sku, productUrl } = await createProductWithVariant(page, "e2e-confirm");
 
+  // Deactivating waits on the variant's own page, behind its panel, away from the everyday Edit.
+  await expect(page.getByRole("region", { name: "Variants and stock" }).getByRole("button", { name: "Deactivate" })).toHaveCount(0);
+  await page.getByRole("link", { name: `Edit ${sku}` }).click();
   page.once("dialog", (dialog) => void dialog.dismiss());
-  await page.getByRole("region", { name: "Variants and stock" }).getByRole("button", { name: "Deactivate" }).click();
+  await openPanel(page, "Deactivate this variant");
+  await page.getByRole("button", { name: "Deactivate", exact: true }).click();
+  await page.goto(productUrl);
   await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("Active");
   await expect(page.getByRole("link", { name: `Edit ${sku}` })).toBeVisible();
 
+  await page.getByRole("link", { name: `Edit ${sku}` }).click();
   page.once("dialog", (dialog) => {
     expect(dialog.message()).toContain(`Deactivate ${sku}?`);
     void dialog.accept();
   });
-  await page.getByRole("region", { name: "Variants and stock" }).getByRole("button", { name: "Deactivate" }).click();
+  await openPanel(page, "Deactivate this variant");
+  await page.getByRole("button", { name: "Deactivate", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Variant deactivated.");
   await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("Inactive");
   await expect(page.getByRole("link", { name: `Edit ${sku}` })).toHaveCount(0);

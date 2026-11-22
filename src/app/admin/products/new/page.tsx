@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import Link from "next/link";
 import { createProductAction } from "../../actions";
 import { ActionForm, Field } from "../../_components/action-form";
 import { LanguageTabs } from "../../_components/language-tabs";
@@ -15,7 +16,16 @@ export default async function NewProductPage() {
     <AdminShell title="New draft product" current="products" breadcrumbs={[{ href: "/admin", label: "Products" }]}>
       <Section title="Product details">
         <p className="text-sm text-gray-700">A new product is a draft. Drafts are never shown to customers. A name in English or Bangla is enough to start; add the rest later.</p>
-        <ActionForm action={createProductAction} idempotencyKey={randomUUID()} submitLabel="Create draft">
+        <ActionForm
+          action={createProductAction}
+          idempotencyKey={randomUUID()}
+          submitLabel="Create draft"
+          secondary={
+            <Link href="/admin" className="of-btn of-btn-line">
+              Cancel
+            </Link>
+          }
+        >
           <LanguageTabs
             english={
               <>

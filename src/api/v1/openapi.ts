@@ -449,7 +449,7 @@ export function buildOpenApiDocument(serverUrl?: string) {
         post: write({
           operationId: "createVariant",
           summary: "Add a variant (SKU) to a product",
-          description: "The SKU is stored uppercase and must be unique; its stock balance starts at zero. Only a draft product gets new variants (409 PRODUCT_NOT_EDITABLE otherwise).",
+          description: "The SKU is stored uppercase and must be unique; its stock balance starts at zero. Only a draft product gets new variants (409 PRODUCT_NOT_EDITABLE otherwise). A colour that reads as a price (such as 850 or ৳ 850) is refused (400 INVALID_INPUT).",
           permission: "catalog:write",
           parameters: [uuidParameter("productId")],
           request: { schemaId: "CreateVariantRequest", required: true },
@@ -480,7 +480,7 @@ export function buildOpenApiDocument(serverUrl?: string) {
           description:
             "Partial update of an active variant of a draft product: a field left out keeps its value; size and colour can be cleared with null or \"\". " +
             "Send the `version` you last read (from the product); a stale one gets 409 VERSION_CONFLICT and nothing is saved. " +
-            "Inactive variants and variants of archived products cannot be edited (409 VARIANT_NOT_EDITABLE). SKU, id, status and stock never change here.",
+            "Inactive variants and variants of archived products cannot be edited (409 VARIANT_NOT_EDITABLE). SKU, id, status and stock never change here. A colour that reads as a price (such as 850 or ৳ 850) is refused (400 INVALID_INPUT).",
           permission: "catalog:write",
           parameters: [uuidParameter("variantId")],
           request: { schemaId: "UpdateVariantRequest", required: true },

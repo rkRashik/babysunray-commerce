@@ -226,7 +226,7 @@ test("on a phone, variants are cards with their stock and actions, and the menu 
   const card = page.getByRole("list", { name: "Variants" }).getByRole("listitem").filter({ hasText: sku });
   await expect(card).toContainText("Available");
   await expect(card.getByRole("link", { name: `Stock of ${sku}` })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  await expect(card.getByRole("link", { name: `Edit ${sku}` })).toBeVisible();
   await card.getByRole("link", { name: `Stock of ${sku}` }).click();
   await expect(page.getByTestId("on-hand")).toHaveText("3");
 

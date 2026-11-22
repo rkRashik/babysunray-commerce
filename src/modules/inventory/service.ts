@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { type Db, PG_NUMERIC_OUT_OF_RANGE, pgErrorCode } from "@/db/database";
 import { inventoryBalances, stockMovements, variants } from "@/db/schema";
 import { type Actor, validateActor } from "../actor";
@@ -104,6 +104,21 @@ export async function getStockLevel(db: Db, rawSku: string): Promise<StockLevel>
     .where(eq(variants.sku, normalizeSku(rawSku)));
   if (!row) throw new DomainError("VARIANT_NOT_FOUND", "No variant has this SKU.");
   return row;
+}
+
+/** Current stock of several variants in one query (a product page), keyed by variant id; read-only. */
+export async function getStockLevels(db: Db, variantIds: string[]): Promise<Map<string, StockLevel>> {
+  if (variantIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      variantId: inventoryBalances.variantId,
+      onHand: inventoryBalances.onHand,
+      reserved: inventoryBalances.reserved,
+      available: sql<number>`${inventoryBalances.onHand} - ${inventoryBalances.reserved}`.mapWith(Number),
+    })
+    .from(inventoryBalances)
+    .where(inArray(inventoryBalances.variantId, variantIds));
+  return new Map(rows.map((r) => [r.variantId, r]));
 }
 
 /** Stock movements for a SKU, oldest first. */

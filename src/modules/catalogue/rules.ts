@@ -57,6 +57,19 @@ export function optionalText(raw: string | null | undefined, field: string, maxL
   return text.length === 0 ? null : text;
 }
 
+// A number on its own, optionally with a Taka sign or word: what a price looks like when typed into the wrong field.
+const PRICE_LIKE = /^(৳|tk\.?|bdt|taka)?\s*[0-9০-৯][0-9০-৯,.\s]*(৳|tk\.?|bdt|taka|\/-)?$/i;
+
+/**
+ * A variant's colour: optional free text like optionalText, but never something that reads as a price ("850", "৳ 850",
+ * "Tk 1,200", "৮৫০"), so a price typed into the Colour field cannot become a colour option in the shop.
+ */
+export function validateColour(raw: string | null | undefined): string | null {
+  const colour = optionalText(raw, "colour", 64);
+  if (colour !== null && PRICE_LIKE.test(colour)) throw invalidInput("colour", "looks like a price; enter a colour name such as Navy, or leave it empty");
+  return colour;
+}
+
 /** Price in integer paisa: positive, and exact as a JavaScript number. */
 export function validatePricePaisa(raw: number): number {
   if (!Number.isSafeInteger(raw) || raw <= 0) throw invalidInput("pricePaisa", "must be a positive whole number of paisa");

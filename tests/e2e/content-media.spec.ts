@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
-import { clearSignInLimits, productOf, seedSku, signIn, submitAndWait, testDatabase, uniqueName } from "./support";
+import { clearSignInLimits, openPanel, productOf, seedSku, signIn, submitAndWait, testDatabase, uniqueName } from "./support";
 
 // Product content and photos in a real browser against the real server: bilingual content with the fabric
 // confirmation, the size chart in centimetres, the advisory readiness checklist, categories, and fictional
@@ -29,7 +29,8 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
 
   const { slug } = uniqueName("e2e-cat");
   await page.goto("/admin/categories");
-  await page.getByLabel("Slug").fill(slug);
+  await openPanel(page, "Add a category");
+  await page.getByLabel("Web address (slug)").fill(slug);
   await page.getByLabel("Name (English)", { exact: true }).fill("Fictional sets");
   await page.getByLabel("Name (Bangla)", { exact: true }).fill("কাল্পনিক সেট");
   await submitAndWait(page, page.getByRole("button", { name: "Create category" }));
@@ -85,6 +86,43 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   }
 });
 
+test("a missing category is created from the edit page without losing typed changes; categories edit only after Edit", async ({ page }) => {
+  const sku = await seedSku(1);
+  const product = await productOf(sku);
+  const { slug } = uniqueName("e2e-inline");
+  await page.goto(`/admin/products/${product.id}/edit`);
+  await page.getByLabel("Description (English)").fill("Typed before the new category.");
+  await page.getByRole("button", { name: "New category" }).click();
+  const dialog = page.getByRole("dialog", { name: "New category" });
+  await dialog.getByLabel("Name (English)").fill("Fictional Inline Sets");
+  // The web address follows the English name until it is typed; a taken or invalid one is refused in the dialog.
+  await expect(dialog.getByLabel(/^Web address/)).toHaveValue("fictional-inline-sets");
+  await dialog.getByLabel(/^Web address/).fill("Not Valid!");
+  await dialog.getByRole("button", { name: "Create category" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel(/^Web address/).fill(slug);
+  await dialog.getByRole("button", { name: "Create category" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("Category", { exact: true })).toHaveValue(/[0-9a-f-]{36}/);
+  await expect(page.getByLabel("Description (English)")).toHaveValue("Typed before the new category.");
+  await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
+  await expect(page.getByRole("status")).toHaveText("Product details saved.");
+  await expect(page.getByTestId("product-glance")).toContainText("Fictional Inline Sets");
+
+  await page.goto("/admin/categories");
+  const row = page.getByTestId(`category-${slug}`);
+  await expect(row.getByTestId("category-count")).toHaveText("0 published · 1 draft");
+  await expect(row.getByRole("textbox")).toHaveCount(0);
+  await row.getByText("Fictional Inline Sets").first().click();
+  await expect(row.getByRole("textbox")).toHaveCount(0);
+  await row.getByRole("button", { name: /^Edit/ }).click();
+  await row.getByLabel(/^Name \(English\)/).fill("Fictional Inline Sets 2");
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await expect(row.getByRole("textbox")).toHaveCount(0);
+  await expect(row).toContainText("Fictional Inline Sets");
+  await expect(row.getByRole("button", { name: /^Edit/ })).toBeFocused();
+});
+
 test("fictional photos: upload, refuse a fake image, describe, reorder, replace and remove, files kept in step", async ({ page, browser, baseURL }) => {
   const sku = await seedSku(1);
   const product = await productOf(sku);
@@ -108,6 +146,8 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   await add.getByRole("button", { name: "Upload photo" }).click();
   await expect(page.getByRole("status")).toHaveText("Photo uploaded.");
   const second = page.getByTestId("photo-1");
+  // Descriptions, replacing and removing wait behind each photo's "Edit photo" panel; the order buttons are always shown.
+  await second.getByText("Edit photo 2").click();
   await second.getByLabel("What the photo shows (English)").fill("Fictional romper, back");
   await second.getByLabel("What the photo shows (Bangla)").fill("কাল্পনিক রম্পার, পেছন");
   await submitAndWait(page, second.getByRole("button", { name: "Save descriptions" }));
@@ -118,7 +158,7 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   // Replace the second photo (now the front one): same place, same description, new file.
   const files = () => readdirSync(process.env.E2E_MEDIA_DIR!).filter((f) => f.endsWith(".png") || f.endsWith(".jpg") || f.endsWith(".webp"));
   const before = files().length;
-  await page.getByTestId("photo-1").getByText("Replace photo 2").click();
+  await page.getByTestId("photo-1").getByText("Edit photo 2").click();
   await page.getByTestId("photo-1").getByLabel(/^New photo/).setInputFiles({ name: "front-2.png", mimeType: "image/png", buffer: await photo(10) });
   await page.getByTestId("photo-1").getByRole("button", { name: "Replace photo" }).click();
   await expect(page.getByRole("status")).toContainText("Photo replaced");
@@ -127,6 +167,7 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
 
   // Removing needs the tick as well as the dialog; the stored file goes with the record.
   const remove = page.getByTestId("photo-1");
+  await remove.getByText("Edit photo 2").click();
   await submitAndWait(page, remove.getByRole("button", { name: "Remove photo 2" }));
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Tick the box");
   await remove.getByLabel("Yes, remove photo 2 and delete its stored file").check();

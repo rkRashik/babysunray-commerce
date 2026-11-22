@@ -352,7 +352,7 @@ export function Footer({ lang, identity, facets, surface, policies = [] }: { lan
                     <span aria-hidden="true" className="inline-flex w-5 shrink-0 justify-center text-sf-sun-glow">
                       {c.icon}
                     </span>
-                    <span className="break-all">{c.label}</span>
+                    <span className="min-w-0 break-words">{c.label}</span>
                   </a>
                 </li>
               ))}

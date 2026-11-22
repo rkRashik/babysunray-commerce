@@ -6,7 +6,8 @@ import { getProductWithVariants, getVariant } from "@/modules/catalogue/service"
 import { DomainError } from "@/modules/domain-error";
 import { getStockLevel } from "@/modules/inventory/service";
 import { formatPaisa } from "@/modules/money";
-import { updateVariantAction } from "../../../actions";
+import { deactivateVariantAction, updateVariantAction } from "../../../actions";
+import { ActionPanel } from "../../../_components/panel";
 import { ActionForm, Field } from "../../../_components/action-form";
 import { AdminShell, Section, productTitle } from "../../../_components/shell";
 import { requireAdmin } from "../../../_lib/session";
@@ -32,7 +33,7 @@ export default async function EditVariantPage({ params }: { params: Promise<{ va
   const editable = product.status === "draft" && variant.status === "active";
 
   return (
-    <AdminShell title={`Edit ${variant.sku}`} breadcrumbs={crumbs}>
+    <AdminShell title={`Edit ${variant.sku}`} breadcrumbs={crumbs} description="Size, colour and price. The SKU and the stock are not changed here.">
       <Section title="Variant">
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
           <dt className="text-gray-600">SKU</dt>
@@ -47,9 +48,19 @@ export default async function EditVariantPage({ params }: { params: Promise<{ va
           </dd>
         </dl>
         {editable ? (
-          <ActionForm action={updateVariantAction} idempotencyKey={randomUUID()} hidden={{ variantId: variant.id, version: String(variant.version) }} submitLabel="Save changes">
-            <Field name="size" label="Size" maxLength={64} defaultValue={variant.size ?? ""} hint="Empty to remove." />
-            <Field name="colour" label="Colour" maxLength={64} defaultValue={variant.colour ?? ""} hint="Empty to remove." />
+          <ActionForm
+            action={updateVariantAction}
+            idempotencyKey={randomUUID()}
+            hidden={{ variantId: variant.id, version: String(variant.version) }}
+            submitLabel="Save changes"
+            secondary={
+              <Link href={back} className="of-btn of-btn-line">
+                Cancel
+              </Link>
+            }
+          >
+            <Field name="size" label="Size" maxLength={64} defaultValue={variant.size ?? ""} hint="For example 0-3M. Empty to remove." />
+            <Field name="colour" label="Colour" maxLength={64} defaultValue={variant.colour ?? ""} hint="A colour name, such as Navy. Empty to remove. Not the price." />
             <Field
               name="priceTaka"
               label="Price (BDT)"
@@ -61,13 +72,32 @@ export default async function EditVariantPage({ params }: { params: Promise<{ va
           </ActionForm>
         ) : (
           <p role="status" className="text-sm text-gray-700">
-            {variant.status !== "active" ? "This variant is inactive" : "Its product is archived"}, so it cannot be edited.
+            {variant.status !== "active" ? "This variant is inactive" : `Its product is ${product.status}`}, so its size, colour and price cannot be edited here.
           </p>
         )}
-        <Link href={back} className="inline-block text-sm underline">
-          {editable ? "Cancel" : "Back to the product"}
-        </Link>
+        {editable ? null : (
+          <Link href={back} className="of-btn of-btn-line of-btn-sm">
+            Back to the product
+          </Link>
+        )}
       </Section>
+      {/* Rarely needed and not undone here, so it waits behind its own panel, away from the everyday edit. */}
+      {variant.status === "active" ? (
+        <ActionPanel label="Deactivate this variant" danger>
+          <p className="text-sm text-gray-700">
+            A deactivated variant can no longer be ordered. It keeps its stock and history, but there is no way to reactivate it here. Use this for a size or colour you will not sell
+            again.
+          </p>
+          <ActionForm
+            action={deactivateVariantAction}
+            idempotencyKey={randomUUID()}
+            hidden={{ variantId: variant.id }}
+            submitLabel="Deactivate"
+            variant="secondary"
+            confirm={`Deactivate ${variant.sku}? It keeps its stock and history, but there is no way to reactivate it here.`}
+          />
+        </ActionPanel>
+      ) : null}
     </AdminShell>
   );
 }

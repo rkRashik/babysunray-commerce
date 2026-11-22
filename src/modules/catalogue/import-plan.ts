@@ -2,7 +2,7 @@ import { DomainError } from "../domain-error";
 import { parseTakaToPaisa } from "../money";
 import { MAX_CONTENT_LENGTH, MEASUREMENT_POINTS, type MeasurementPoint, parseCentimetres } from "./content";
 import type { RawRow, ReadIssue } from "./import-file";
-import { normalizeSku, validateSlug } from "./rules";
+import { normalizeSku, validateColour, validateSlug } from "./rules";
 
 // Turning rows of text into a plan of new draft products (docs/operations/catalogue-import.md). One row per SKU;
 // rows with the same product_slug form one product, whose fields come from its first row (a later row may
@@ -230,6 +230,11 @@ export function buildPlan(header: string[], rows: RawRow[], readIssues: ReadIssu
           problem(row.line, column, "conflicting_product_value", `${column} differs from row ${product.firstLine} of the same product. Leave it empty after the first row, or repeat it exactly.`);
         }
       }
+    }
+    try {
+      validateColour(optional("colour"));
+    } catch {
+      problem(row.line, "colour", "price_as_colour", "colour looks like a price. Put the price in price_bdt and a colour name (or nothing) in colour.");
     }
     product.lines.push(row.line);
     if (badLines.has(row.line) || !sku) continue;

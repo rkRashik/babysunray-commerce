@@ -13,7 +13,7 @@ import { DomainError } from "../domain-error";
 import { contentText, type Measurement, MEASUREMENT_POINTS, validateMeasurements } from "./content";
 import { MET } from "./preparation";
 import type { PreparationItem } from "./readiness";
-import { normalizeSearch, normalizeSku, slugify, optionalText, validateId, validatePricePaisa, validateSlug, validateVersion } from "./rules";
+import { normalizeSearch, normalizeSku, slugify, optionalText, validateColour, validateId, validatePricePaisa, validateSlug, validateVersion } from "./rules";
 
 export type Product = typeof products.$inferSelect;
 export type Variant = typeof variants.$inferSelect;
@@ -100,7 +100,7 @@ export async function createVariant(db: Db, input: NewVariant): Promise<Variant>
     productId: validateId(input.productId, "productId"),
     sku: normalizeSku(input.sku),
     size: optionalText(input.size, "size", 64),
-    colour: optionalText(input.colour, "colour", 64),
+    colour: validateColour(input.colour),
     pricePaisa: validatePricePaisa(input.pricePaisa),
   };
   try {
@@ -289,6 +289,20 @@ export async function updateCategory(db: Db, categoryId: string, expectedVersion
 
 export const listCategories = (db: Db) => db.select().from(productCategories).orderBy(asc(productCategories.slug));
 
+/** How many draft and published products each category has (archived ones are left out), in one query. */
+export async function categoryProductCounts(db: Db): Promise<Map<string, { drafts: number; published: number }>> {
+  const rows = await db
+    .select({
+      categoryId: products.categoryId,
+      drafts: sql<number>`count(*) filter (where ${products.status} = 'draft')`.mapWith(Number),
+      published: sql<number>`count(*) filter (where ${products.status} = 'published')`.mapWith(Number),
+    })
+    .from(products)
+    .where(sql`${products.categoryId} is not null and ${products.status} <> 'archived'`)
+    .groupBy(products.categoryId);
+  return new Map(rows.map((r) => [r.categoryId as string, { drafts: r.drafts, published: r.published }]));
+}
+
 export async function getCategory(db: Db, categoryId: string): Promise<Category> {
   const [category] = await db.select().from(productCategories).where(eq(productCategories.id, validateId(categoryId, "categoryId")));
   if (!category) throw new DomainError("CATEGORY_NOT_FOUND", "Category not found.");
@@ -305,7 +319,7 @@ export async function updateVariant(db: Db, variantId: string, expectedVersion: 
   const version = validateVersion(expectedVersion);
   const set: { size?: string | null; colour?: string | null; pricePaisa?: number } = {};
   if (changes.size !== undefined) set.size = optionalText(changes.size, "size", 64);
-  if (changes.colour !== undefined) set.colour = optionalText(changes.colour, "colour", 64);
+  if (changes.colour !== undefined) set.colour = validateColour(changes.colour);
   if (changes.pricePaisa !== undefined) set.pricePaisa = validatePricePaisa(changes.pricePaisa);
   if (Object.keys(set).length === 0) throw new DomainError("INVALID_INPUT", "Nothing to change: send at least one field.");
   return db.transaction(async (tx) => {
