@@ -36,7 +36,7 @@ export default async function MeasurementsPage({ params }: { params: Promise<{ p
     <AdminShell title="Size chart" breadcrumbs={crumbs} description="One row per size of the product's active variants. Customers see only the measurements you fill in.">
       <Section title="Measurements in centimetres">
         {product.status !== "draft" ? (
-          <p className="text-sm text-gray-700">This product is archived, so its size chart cannot be changed.</p>
+          <p className="text-sm text-gray-700">This product is {product.status}, so its size chart cannot be changed here.</p>
         ) : sizes.length === 0 ? (
           <p className="text-sm text-gray-700">
             No active SKU has a size yet. Give each variant a size first (<Link href={back} className="underline">back to the product</Link>).

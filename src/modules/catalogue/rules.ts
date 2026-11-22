@@ -64,9 +64,11 @@ const PRICE_LIKE = /^(৳|tk\.?|bdt|taka)?\s*[0-9০-৯][0-9০-৯,.\s]*(৳|t
  * A variant's colour: optional free text like optionalText, but never something that reads as a price ("850", "৳ 850",
  * "Tk 1,200", "৮৫০"), so a price typed into the Colour field cannot become a colour option in the shop.
  */
+export const looksLikePrice = (text: string) => PRICE_LIKE.test(text.trim());
+
 export function validateColour(raw: string | null | undefined): string | null {
   const colour = optionalText(raw, "colour", 64);
-  if (colour !== null && PRICE_LIKE.test(colour)) throw invalidInput("colour", "looks like a price; enter a colour name such as Navy, or leave it empty");
+  if (colour !== null && looksLikePrice(colour)) throw invalidInput("colour", "looks like a price; enter a colour name such as Navy, or leave it empty");
   return colour;
 }
 

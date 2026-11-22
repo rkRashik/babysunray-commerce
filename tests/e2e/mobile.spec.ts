@@ -84,6 +84,7 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await receive.getByRole("button", { name: "Record receipt" }).tap();
   await expect(page.getByRole("status")).toHaveText("Stock receipt recorded.");
 
+  await openPanel(page, "Adjust stock");
   const adjust = page.getByRole("region", { name: "Adjust stock" });
   await adjust.getByLabel("Remove units").tap();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("1");

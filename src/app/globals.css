@@ -1388,6 +1388,9 @@
     background: #fbf1df;
   }
   .of .of-scrollarea-inner {
+    /* Positioned, so absolutely placed content (screen-reader-only text in a cell) is clipped here too and never
+       widens the page. */
+    position: relative;
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -1992,6 +1995,9 @@
   }
   .of .of-bar-hit:hover .of-bar {
     fill: #c28b56;
+  }
+  .of .of-bar.of-bar-below {
+    fill: var(--color-gray-500);
   }
   /* A form's buttons kept in view at the foot of the screen while a long form scrolls (above the phone's bottom bar). */
   .of .of-actionbar {

@@ -282,7 +282,7 @@ export async function AdminShell({
                 <h1 lang={titleLang} className="text-[1.625rem] leading-tight font-bold tracking-[-0.01em] break-words lg:text-[1.875rem]">
                   {title}
                 </h1>
-                {description ? <p className="max-w-[70ch] text-[0.9375rem] text-gray-600">{description}</p> : null}
+                {description ? <p className="max-w-[70ch] text-[0.9375rem] break-words text-gray-600">{description}</p> : null}
               </div>
               {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
             </div>

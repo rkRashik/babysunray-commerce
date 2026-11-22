@@ -88,7 +88,12 @@ export function CategoryPicker({ options: initial, defaultValue, canCreate }: { 
         Where customers find this product in the shop.
       </p>
       {canCreate ? (
-        <dialog ref={dialog} aria-labelledby={`${id}-title`} className="of-dialog" onClose={() => {
+        <dialog ref={dialog} aria-labelledby={`${id}-title`} className="of-dialog"
+          onCancel={(e) => {
+            // Escape while the category is being created: wait for the answer instead of hiding it.
+            if (pending) e.preventDefault();
+          }}
+          onClose={() => {
             setPending(false);
             setOpen(false);
           }}>
@@ -107,7 +112,7 @@ export function CategoryPicker({ options: initial, defaultValue, canCreate }: { 
               <h2 id={`${id}-title`} className="text-lg font-bold">
                 New category
               </h2>
-              <button type="button" onClick={() => dialog.current?.close()} className="of-iconbtn" aria-label="Close">
+              <button type="button" onClick={() => dialog.current?.close()} disabled={pending} className="of-iconbtn" aria-label="Close">
                 <X aria-hidden="true" size={18} />
               </button>
             </div>

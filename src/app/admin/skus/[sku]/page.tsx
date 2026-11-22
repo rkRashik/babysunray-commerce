@@ -10,6 +10,7 @@ import { adjustStockAction, receiveStockAction } from "../../actions";
 import { ActionForm, Choice, Field } from "../../_components/action-form";
 import { AdminShell, Section, formatTime, noticeFor, productTitle } from "../../_components/shell";
 import { ActionPanel } from "../../_components/panel";
+import { ScrollArea } from "../../_components/scroll-area";
 import { Stat } from "../../_components/stat";
 import { roleHasPermission } from "@/modules/auth/permissions";
 import { requireAdmin } from "../../_lib/session";
@@ -115,7 +116,8 @@ export default async function SkuPage({ params, searchParams }: Props) {
         {page.items.length === 0 ? (
           <p className="text-sm text-gray-700">No movements yet. Receipts and adjustments appear here with who made them.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-gray-200">
+          <div className="overflow-hidden rounded-xl border border-gray-200">
+            <ScrollArea label="Movement history table">
             <table className="of-table">
               <thead>
                 <tr>
@@ -143,6 +145,7 @@ export default async function SkuPage({ params, searchParams }: Props) {
                 ))}
               </tbody>
             </table>
+            </ScrollArea>
           </div>
         )}
         {page.hasMore && last ? (

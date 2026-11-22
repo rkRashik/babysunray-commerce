@@ -125,7 +125,8 @@ export function useFieldValue(name: string, initial: string | undefined): string
 
 function useValue(name: string, initial: string | undefined): string {
   const typed = useContext(Values);
-  return typed ? (typed[name] ?? "") : (initial ?? "");
+  // A text field is always sent, even empty; one missing from the answer was not sent (disabled), so it keeps its value.
+  return typed ? (typed[name] ?? initial ?? "") : (initial ?? "");
 }
 
 // A field's width hints at what it takes: one line of text never stretches across a wide card.

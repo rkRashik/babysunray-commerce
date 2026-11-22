@@ -84,6 +84,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
   // Review and publish buttons only for the roles that hold them (ADR-0013); each action checks again on the server.
   const canReview = roleHasPermission(principal.role, "catalog:review");
   const canPublish = roleHasPermission(principal.role, "catalog:publish");
+  const canWrite = roleHasPermission(principal.role, "catalog:write");
   const { productId } = await params;
   const db = getDb();
   const product = await getProductWithVariants(db, productId).catch((error: unknown) => {
@@ -119,16 +120,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
   // A variant's one action, the same in the table and in the phone cards: its page (edit; deactivating, which cannot be
   // undone here, waits there behind its own panel). A card also gets a link to the SKU's stock.
   const variantActions = (v: (typeof product.variants)[number], card: boolean) =>
-    v.status === "active" ? (
+    v.status === "active" && (canWrite || card) ? (
       <div className={`flex flex-wrap items-start gap-2 ${card ? "justify-start" : "justify-end"}`}>
         {card ? (
           <Link href={`/admin/skus/${encodeURIComponent(v.sku)}`} className="of-btn of-btn-line of-btn-sm" aria-label={`Stock of ${v.sku}`}>
             Stock
           </Link>
         ) : null}
-        <Link href={`/admin/variants/${v.id}/edit`} className="of-btn of-btn-line of-btn-sm" aria-label={`${draft ? "Edit" : "Manage"} ${v.sku}`}>
-          {draft ? "Edit" : "Manage"}
-        </Link>
+        {canWrite ? (
+          <Link href={`/admin/variants/${v.id}/edit`} className="of-btn of-btn-line of-btn-sm" aria-label={`${draft ? "Edit" : "Manage"} ${v.sku}`}>
+            {draft ? "Edit" : "Manage"}
+          </Link>
+        ) : null}
       </div>
     ) : null;
   // In page order: photos first (what customers see first), then stock, publishing and the details.

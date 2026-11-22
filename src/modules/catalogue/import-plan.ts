@@ -2,7 +2,7 @@ import { DomainError } from "../domain-error";
 import { parseTakaToPaisa } from "../money";
 import { MAX_CONTENT_LENGTH, MEASUREMENT_POINTS, type MeasurementPoint, parseCentimetres } from "./content";
 import type { RawRow, ReadIssue } from "./import-file";
-import { normalizeSku, validateColour, validateSlug } from "./rules";
+import { looksLikePrice, normalizeSku, validateSlug } from "./rules";
 
 // Turning rows of text into a plan of new draft products (docs/operations/catalogue-import.md). One row per SKU;
 // rows with the same product_slug form one product, whose fields come from its first row (a later row may
@@ -231,11 +231,7 @@ export function buildPlan(header: string[], rows: RawRow[], readIssues: ReadIssu
         }
       }
     }
-    try {
-      validateColour(optional("colour"));
-    } catch {
-      problem(row.line, "colour", "price_as_colour", "colour looks like a price. Put the price in price_bdt and a colour name (or nothing) in colour.");
-    }
+    if (looksLikePrice(optional("colour") ?? "")) problem(row.line, "colour", "price_as_colour", "colour looks like a price. Put the price in price_bdt and a colour name (or nothing) in colour.");
     product.lines.push(row.line);
     if (badLines.has(row.line) || !sku) continue;
     product.variants.push({ sku, size, colour: optional("colour"), pricePaisa, line: row.line });

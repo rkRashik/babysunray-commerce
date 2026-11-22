@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { getDb } from "@/db/client";
-import { roleHasPermission } from "@/modules/auth/permissions";
 import { UNREFERENCED_GRACE_MS, verifyMediaStore } from "@/modules/media/manifest";
 import { configuredMediaStore } from "@/modules/media/provider";
 import { ActionForm, Checkbox } from "../_components/action-form";
@@ -34,9 +33,8 @@ function Keys({ title, keys, testId }: { title: string; keys: string[]; testId: 
 // The photo folder checked against the photo records, now (the same check as npm run media:verify). Read-only; the
 // only change offered is deleting files that no record uses, after an explicit tick and only if untouched for an hour.
 export default async function MediaHealthPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const principal = await requireAdmin("catalog:read");
-  // Deleting unused files is for a role that edits the catalogue (the action checks again).
-  const canClean = roleHasPermission(principal.role, "catalog:write");
+  // For the roles that edit the catalogue (its menu entry needs the same); the delete action checks again.
+  await requireAdmin("catalog:write");
   const { done, removed } = await searchParams;
   // The configured provider's store (the local folder or the private Supabase bucket), the same one uploads use.
   const config = configuredMediaStore(process.env, process.cwd());
@@ -85,7 +83,7 @@ export default async function MediaHealthPage({ searchParams }: { searchParams: 
             ) : null}
             <p className="text-xs text-gray-600">Photo files are not in the database backups: they have a backup of their own (runbook, Product photos).</p>
           </Section>
-          {check.unreferenced.length && canClean ? (
+          {check.unreferenced.length ? (
             <ActionPanel label={`Delete ${check.unreferenced.length} unused ${check.unreferenced.length === 1 ? "file" : "files"}`} danger>
               <p className="text-sm text-gray-700">
                 Deletes only files named like a photo that no record uses and that have not changed for {UNREFERENCED_GRACE_MS / 60_000} minutes, so an upload in progress is never touched. Each

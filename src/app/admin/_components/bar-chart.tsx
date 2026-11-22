@@ -37,12 +37,17 @@ export function DailyBarChart({
   testId?: string;
 }) {
   const max = Math.max(0, ...points.map((p) => p.value));
-  let { top, step } = niceMax(max);
+  // A day can be below zero (money: a verification undone that day), drawn below the baseline, never hidden.
+  const min = Math.min(0, ...points.map((p) => p.value));
+  let { top, step } = niceMax(Math.max(max, -min));
   if (integer && step < 1) ({ top, step } = { top: Math.max(4, Math.ceil(max)), step: 1 });
+  const bottom = min < 0 ? -Math.ceil(-min / step) * step : 0;
+  if (max === 0 && min < 0) top = 0;
+  const empty = points.every((p) => p.value === 0);
   const plotH = H - PAD.top - PAD.bottom;
-  const y = (v: number) => PAD.top + plotH - (v / top) * plotH;
+  const y = (v: number) => PAD.top + ((top - v) / (top - bottom)) * plotH;
   // With nothing recorded there is no scale to show: only the baseline, and the words say so.
-  const ticks = max === 0 ? [0] : Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const ticks = empty ? [0] : Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
   const total = points.reduce((n, p) => n + p.value, 0);
   const date = (d: string) => new Date(`${d}T00:00:00Z`);
   const label = `${title}, ${points.length} days, total ${format(total)}. The figures are in the table below.`;
@@ -64,20 +69,21 @@ export function DailyBarChart({
             </text>
           </g>
         ))}
-        {max === 0 ? (
+        {empty ? (
           <text x={PAD.left + plotW / 2} y={PAD.top + plotH / 2} textAnchor="middle" fontSize="13" fill="var(--color-gray-600)">
             Nothing recorded in these days
           </text>
         ) : null}
         {points.map((p, i) => {
           const cx = PAD.left + slot * i + slot / 2;
-          const h = p.value > 0 ? Math.max(2, plotH - (y(p.value) - PAD.top)) : 0;
+          const from = y(Math.max(p.value, 0));
+          const h = p.value === 0 ? 0 : Math.max(2, Math.abs(y(Math.min(p.value, 0)) - from));
           return (
             <g key={p.date} className="of-bar-hit">
               <title>{`${weekday.format(date(p.date))}: ${format(p.value)}`}</title>
               {/* The whole column is the hover target, not only the painted bar. */}
               <rect x={PAD.left + slot * i} y={PAD.top} width={slot} height={plotH} fill="transparent" />
-              {h > 0 ? <rect x={cx - bar / 2} y={PAD.top + plotH - h} width={bar} height={h} rx={Math.min(4, bar / 2)} className="of-bar" /> : null}
+              {h > 0 ? <rect x={cx - bar / 2} y={p.value > 0 ? from : y(0)} width={bar} height={h} rx={Math.min(4, bar / 2)} className={p.value > 0 ? "of-bar" : "of-bar of-bar-below"} /> : null}
               {(points.length - 1 - i) % every === 0 ? (
                 <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--color-gray-600)">
                   {dayLabel.format(date(p.date))}
