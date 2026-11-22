@@ -50,12 +50,14 @@ On a **phone**, the most used pages are at the bottom of the screen: **Dashboard
 | Menu group | What's inside |
 |---|---|
 | **Daily work** | Dashboard, Orders, Products, Stock counts |
-| **Catalogue** | Catalogue checklist, Product reviews, Categories, Photo storage |
+| **Catalogue** | Categories, Catalogue checklist, Product reviews, Import products |
 | **Money and records** | Reports, Exports |
-| **Opening the shop** | Storefront preview, Policies, Shop acceptance, Launch readiness |
-| **Settings** | Store setup, Store settings, Delivery charges, Publication requirements, Account security |
+| **Launch and setup** | Store setup, Storefront preview, Policies, Shop acceptance, Launch readiness |
+| **Settings** | Store settings, Delivery charges, Payment methods, Publication requirements, Staff & access, Account security, Photo storage |
 
-On a computer, **Opening the shop** and **Settings** are folded, because you use them less often. Click the group's name to open it. When you are on one of their pages, the group stays open. On a phone, **Menu** lists every page in two columns, grouped the same way.
+On a computer, **Launch and setup** and **Settings** are folded, because you use them less often. Click the group's name to open it. When you are on one of their pages, the group stays open. **Preview shop**, at the bottom of the menu, opens the storefront preview from any page. On a phone, **Menu** lists every page in two columns, grouped the same way.
+
+Everyone signs in to the **Dashboard**. It shows each person only what their role allows: the Owner sees orders, money, the catalogue and stock; Orders Staff see the order work; Catalogue Staff see the catalogue; Inventory Staff see stock and stock counts.
 
 **A yellow "Test database (staging)" bar** at the top of every page means this Admin is connected to the test database. Orders, customers and money figures there are test data, not your shop's real sales.
 
@@ -71,26 +73,38 @@ Start every day on the **Dashboard**.
 
 ![The dashboard](images/dashboard.png)
 
-The dashboard shows what needs you, most urgent first:
+The dashboard starts with your figures, then what needs you, most urgent first:
 
 ```
 ┌──────────────────────────────────────────────┐
-│  NEEDS ATTENTION                             │  ← each line says why, and has a button
-│  • Orders past the verification deadline     │     that takes you there
-│  • Cancellation requests                     │
-│  • Orders to verify                          │
-│  • SKUs out of stock                         │
-├──────────────────────────────────────────────┤
-│  ORDERS IN PROGRESS                          │  ← then pack, send and collect
-│  To pack · To dispatch · In transit          │
-│  Returning (RTO) · COD to collect ·          │
-│  Not settled by courier                      │
+│  ORDERS AND MONEY   Today · 7 days · 30 days │  ← orders placed, money received by you,
+│  4 figures, then orders and money per day    │     COD with couriers, refunds paid
+├────────────────────────────┬─────────────────┤
+│  NEEDS ATTENTION           │ MONEY NOT YET   │  ← each line says why, and has a button
+│  ORDERS IN PROGRESS        │ WITH YOU        │     that takes you there
+│  LATEST ORDERS             │ CATALOGUE       │
+│                            │ STOCK           │
+├────────────────────────────┴─────────────────┤
+│  STOCK AVAILABILITY                          │
 └──────────────────────────────────────────────┘
 ```
 
-Under **Needs attention**, each line tells you what happened, why it matters, the oldest orders, and has a button to the right list (for example **Verify orders**). Urgent lines (late orders, cancellation requests, a zone without a charge) have a dark button; the others an outlined one. If nothing is listed, nothing needs you right now. A delivery zone without a charge, and returned items waiting for inspection, also appear here. The time the figures were read and **Refresh** sit beside the *Needs attention* heading.
+**Orders and money** covers the days you choose (the last 7 days unless you pick Today or 30 days). Each figure says what it is:
 
-**Orders in progress** shows how many orders are in each step of the day's work. Press anywhere on a card to open that list. These are order counts, not sales: money counts only once you record that it was collected and settled.
+- **Orders placed**: how many orders were placed, with their total value. This is not money received: an order can still be cancelled or returned.
+- **Money received by you**: cash-on-delivery money the courier settled to you, plus advance payments (bKash, Nagad, bank) you verified. COD the courier has collected but not yet paid you is not counted here.
+- **COD collected by couriers**: what couriers collected from customers in those days. It becomes yours once they settle it.
+- **Refunds paid**: return refunds and advance refunds you recorded.
+
+There is no profit figure: the system does not record what your stock cost you. The charts below show orders and money received day by day; **Show as a table** lists the same figures.
+
+**Money not yet with you** shows, as of now, what couriers still hold, the COD still to collect, the COD expected on confirmed orders not yet sent, and advance refunds you owe. **Records agree** means the payment records and the orders' totals match.
+
+Under **Needs attention**, each line tells you what happened, why it matters, the oldest orders, and has a button to the right list (for example **Verify orders**). Urgent lines (late orders, cancellation requests, a zone without a charge) have a dark button; the others an outlined one. If nothing is listed, nothing needs you right now. A delivery zone without a charge, returned items waiting for inspection and unfinished stock counts also appear here.
+
+**Orders in progress** shows how many orders are in each step of the day's work; press a step to open that list. **Latest orders** shows the six newest orders.
+
+The figures are read again every 5 minutes while the page is open; **Refresh** at the top reads them at once.
 
 Under **Stock availability**, **At most 3 / 5 / 10 available** show the items running low in one press; any other number can be typed in the box. This is only a view: the system sets no low-stock level.
 
@@ -414,7 +428,7 @@ Customers never need an email account to order.
 
 > Until you officially launch, the shop is closed to the public. You can see it safely through **Storefront preview** or **Shop acceptance**.
 
-The pages under **Opening the shop** help you get ready:
+The pages under **Launch and setup** help you get ready:
 
 - **Launch readiness** starts with how many things keep public checkout closed, each with its next step. Every section shows a count of its checks by status (for example *2 incomplete, 3 ready*) before the details.
 - **Shop acceptance** shows what matters for a test run on the test database; settings for the person who sets up the website are under *Technical details*.

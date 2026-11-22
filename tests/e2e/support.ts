@@ -23,7 +23,10 @@ export async function signIn(page: Page): Promise<void> {
   await page.getByLabel("Email").fill(E2E_OWNER.email);
   await page.getByLabel("Password").fill(ownerPassword());
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  // Every role lands on its dashboard; the tests start from the product list, as before.
+  await expect(page).toHaveURL(/\/admin\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await page.goto("/admin");
   await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
 }
 

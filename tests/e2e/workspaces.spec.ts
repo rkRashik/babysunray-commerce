@@ -232,7 +232,7 @@ test("on a phone, variants are cards with their stock and actions, and the menu 
 
   await page.getByTestId("admin-menu-button").click();
   const menu = page.getByTestId("admin-menu");
-  await expect(menu.getByText("Opening the shop")).toBeVisible();
+  await expect(menu.getByText("Launch and setup")).toBeVisible();
   // Measured in one frame, so the sheet's rise does not matter: Dashboard and Orders share a row.
   const [dashboardTop, ordersTop] = await menu.evaluate((el) =>
     ["Dashboard", "Orders"].map((name) => [...el.querySelectorAll("a")].find((a) => a.textContent?.trim() === name)!.getBoundingClientRect().top),

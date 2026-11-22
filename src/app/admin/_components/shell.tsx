@@ -1,9 +1,11 @@
 import {
+  ArrowUpRight,
   BarChart3,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
   Eye,
+  Flag,
   FileDown,
   FileText,
   FlaskConical,
@@ -20,6 +22,7 @@ import {
   Shirt,
   Store,
   Truck,
+  Upload,
 } from "lucide-react";
 import Link from "next/link";
 import { BrandMark } from "@/app/_design/brand";
@@ -34,7 +37,7 @@ import { Toast } from "./toast";
 import { AdminMenu } from "./admin-menu";
 
 type Crumb = { href: string; label: string; lang?: string };
-type Current = "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
+type Current = "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
 
 // Admin's navigation, grouped by the work it serves, the daily pages first. Every Admin screen is reachable from here.
 // Groups used now and then (`fold`) are folded in the desktop sidebar unless the current page is in them, so the daily
@@ -45,7 +48,8 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
   {
     group: "Daily work",
     items: [
-      { key: "dashboard", href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "reports:read" },
+      // Every role's home: the dashboard shows each role only the figures and queues its permissions allow.
+      { key: "dashboard", href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: null },
       { key: "orders", href: "/admin/orders", label: "Orders", icon: ClipboardList, permission: "orders:read" },
       { key: "products", href: "/admin", label: "Products", icon: Shirt, permission: "catalog:read" },
       { key: "counts", href: "/admin/stock-counts", label: "Stock counts", icon: PackageCheck, permission: "stock:count" },
@@ -54,10 +58,10 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
   {
     group: "Catalogue",
     items: [
+      { key: "categories", href: "/admin/categories", label: "Categories", icon: FolderTree, permission: "catalog:write" },
       { key: "preparation", href: "/admin/catalogue-preparation", label: "Catalogue checklist", icon: ListChecks, permission: "catalog:read" },
       { key: "reviews", href: "/admin/product-reviews", label: "Product reviews", icon: ClipboardCheck, permission: "catalog:read" },
-      { key: "categories", href: "/admin/categories", label: "Categories", icon: FolderTree, permission: "catalog:write" },
-      { key: "media", href: "/admin/media-health", label: "Photo storage", icon: ImageIcon, permission: "catalog:read" },
+      { key: "import", href: "/admin/import", label: "Import products", icon: Upload, permission: "catalog:write" },
     ],
   },
   {
@@ -68,26 +72,28 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
     ],
   },
   {
-    group: "Opening the shop",
+    group: "Launch and setup",
     fold: true,
     items: [
+      { key: "onboarding", href: "/admin/onboarding", label: "Store setup", icon: Rocket, permission: "settings:write" },
       { key: "preview", href: "/admin/storefront-preview", label: "Storefront preview", icon: Eye, permission: "storefront:preview" },
       { key: "policies", href: "/admin/policies", label: "Policies", icon: FileText, permission: "policies:read" },
       { key: "acceptance", href: "/admin/acceptance", label: "Shop acceptance", icon: Store, permission: "acceptance:run" },
-      { key: "launch", href: "/admin/launch-readiness", label: "Launch readiness", icon: Rocket, permission: "launch:read" },
+      { key: "launch", href: "/admin/launch-readiness", label: "Launch readiness", icon: Flag, permission: "launch:read" },
     ],
   },
   {
     group: "Settings",
     fold: true,
     items: [
-      { key: "onboarding", href: "/admin/onboarding", label: "Store setup", icon: ListChecks, permission: "settings:write" },
       { key: "store", href: "/admin/settings/store", label: "Store settings", icon: Store, permission: "settings:write" },
       { key: "delivery", href: "/admin/settings/delivery", label: "Delivery charges", icon: Truck, permission: "settings:write" },
       { key: "payments", href: "/admin/settings/payments", label: "Payment methods", icon: Wallet, permission: "settings:write" },
       { key: "publication", href: "/admin/settings/publication", label: "Publication requirements", icon: ClipboardCheck, permission: "settings:write" },
       { key: "staff", href: "/admin/staff", label: "Staff & access", icon: Users, permission: "users:manage" },
       { key: "security", href: "/admin/settings/security", label: "Account security", icon: KeyRound, permission: null },
+      // A technical check of the stored photo files, not daily catalogue work.
+      { key: "media", href: "/admin/media-health", label: "Photo storage", icon: ImageIcon, permission: "catalog:read" },
     ],
   },
 ];
@@ -109,9 +115,12 @@ export async function AdminShell({
   breadcrumbs = [],
   current,
   actions,
+  description,
   wide = false,
 }: {
   title: string;
+  /** One line under the title: what the page is for, when that is not obvious from its name. */
+  description?: React.ReactNode;
   /** A wider page for data tables (Orders, Products, Reports). */
   wide?: boolean;
   /** "bn" when the title is a Bangla product name. */
@@ -126,6 +135,7 @@ export async function AdminShell({
 }) {
   const [identity, staging, principal] = await Promise.all([currentStoreIdentity(), stagingDatabase(), currentPrincipal().catch(() => null)]);
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => principal && (i.permission === null || roleHasPermission(principal.role, i.permission))) })).filter((g) => g.items.length > 0);
+  const preview = Boolean(principal && roleHasPermission(principal.role, "storefront:preview"));
   const quick = nav.flatMap((g) => g.items).filter((i) => QUICK.includes(i.key)).sort((a, b) => QUICK.indexOf(a.key) - QUICK.indexOf(b.key));
   // The installation's own name (Store settings, else STORE_NAME). Only a store with no name at all shows a neutral
   // placeholder and a link to set it, never a made-up brand.
@@ -197,6 +207,16 @@ export async function AdminShell({
             })}
           </ul>
         </nav>
+        {/* The shop as customers will see it, one click from any page (outside the page list, so it is not a second "current" link). */}
+        {preview ? (
+          <div className="hidden border-t border-white/10 px-3 py-3 lg:block">
+            <Link href="/admin/storefront-preview" className="of-nav-link">
+              <Eye aria-hidden="true" size={18} strokeWidth={1.75} className="shrink-0" />
+              Preview shop
+              <ArrowUpRight aria-hidden="true" size={15} className="ml-auto opacity-70" />
+            </Link>
+          </div>
+        ) : null}
         </div>
       </aside>
       <nav aria-label="Quick links" className="of-bar lg:hidden">
@@ -257,10 +277,13 @@ export async function AdminShell({
                 </ol>
               </nav>
             ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 lang={titleLang} className="text-[1.625rem] leading-tight font-bold tracking-[-0.01em] break-words lg:text-[1.875rem]">
-                {title}
-              </h1>
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+              <div className="min-w-0 space-y-1">
+                <h1 lang={titleLang} className="text-[1.625rem] leading-tight font-bold tracking-[-0.01em] break-words lg:text-[1.875rem]">
+                  {title}
+                </h1>
+                {description ? <p className="max-w-[70ch] text-[0.9375rem] text-gray-600">{description}</p> : null}
+              </div>
               {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
             </div>
           </div>

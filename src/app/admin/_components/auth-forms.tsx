@@ -31,7 +31,8 @@ export function SignInForm() {
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
       });
       if (response.ok) {
-        router.replace("/admin");
+        // Every role lands on its own dashboard (the page shows each role only what it may see).
+        router.replace("/admin/dashboard");
         router.refresh();
         return;
       }

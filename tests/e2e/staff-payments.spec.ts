@@ -63,11 +63,18 @@ test("the Owner invites Orders Staff, who join with their own password and see o
   await staff.getByLabel("Email").fill(email);
   await staff.getByLabel("Password").fill(STAFF_PASSWORD);
   await staff.getByRole("button", { name: "Sign in" }).click();
-  await expect(staff).toHaveURL(/\/admin$/);
+  await expect(staff).toHaveURL(/\/admin\/dashboard$/);
   await expect(staff.getByTestId("admin-role")).toHaveText("Orders Staff");
+  // Their dashboard: order work only, no money figures, catalogue summary or settings.
+  await expect(staff.getByRole("region", { name: "Needs attention" })).toBeVisible();
+  await expect(staff.getByTestId("business-summary")).toHaveCount(0);
+  await expect(staff.getByTestId("money-outstanding")).toHaveCount(0);
+  await expect(staff.getByRole("link", { name: "New order" })).toBeVisible();
+  await expect(staff.getByRole("link", { name: "Add product" })).toHaveCount(0);
   const nav = staff.getByRole("navigation", { name: "Admin" });
   await expect(nav.getByRole("link", { name: "Orders" })).toBeVisible();
-  for (const hidden of ["Staff & access", "Payment methods", "Store settings", "Exports", "Reports", "Dashboard"]) await expect(nav.getByRole("link", { name: hidden })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Dashboard" })).toBeVisible();
+  for (const hidden of ["Staff & access", "Payment methods", "Store settings", "Exports", "Reports"]) await expect(nav.getByRole("link", { name: hidden })).toHaveCount(0);
   // Typing an Owner page's address is refused on the server, not only hidden.
   for (const path of ["/admin/staff", "/admin/settings/payments", "/admin/settings/store", "/admin/exports"]) {
     await staff.goto(path);

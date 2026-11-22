@@ -39,16 +39,17 @@ export async function readinessFlags(db: Db, productIds: string[]): Promise<Map<
   return new Map(rows.map(({ id, ...flags }) => [id, flags as Record<PreparationItem, boolean>]));
 }
 
-export type PreparationOverview = { drafts: number; unmet: Record<PreparationItem, number> };
+export type PreparationOverview = { drafts: number; published: number; unmet: Record<PreparationItem, number> };
 
-/** How many draft products do not yet meet each item. One query, read-only. */
+/** How many draft products do not yet meet each item, and how many products are published. One query, read-only. */
 export async function preparationOverview(db: Db, principal: Principal): Promise<PreparationOverview> {
   assertPermission(principal, "catalog:read");
-  const counts = Object.fromEntries(READINESS_ITEMS.map((i) => [i.id, sql<number>`count(*) filter (where not ${MET[i.id]})`.mapWith(Number)])) as Record<PreparationItem, SQL<number>>;
+  const draft = sql`${products.status} = 'draft'`;
+  const counts = Object.fromEntries(READINESS_ITEMS.map((i) => [i.id, sql<number>`count(*) filter (where ${draft} and not ${MET[i.id]})`.mapWith(Number)])) as Record<PreparationItem, SQL<number>>;
   const [row] = await db
-    .select({ drafts: sql<number>`count(*)`.mapWith(Number), ...counts })
+    .select({ drafts: sql<number>`count(*) filter (where ${draft})`.mapWith(Number), published: sql<number>`count(*) filter (where ${products.status} = 'published')`.mapWith(Number), ...counts })
     .from(products)
-    .where(sql`${products.status} = 'draft'`);
-  const { drafts, ...unmet } = row;
-  return { drafts, unmet: unmet as Record<PreparationItem, number> };
+    .where(sql`${products.status} in ('draft', 'published')`);
+  const { drafts, published, ...unmet } = row;
+  return { drafts, published, unmet: unmet as Record<PreparationItem, number> };
 }

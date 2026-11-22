@@ -13,7 +13,7 @@ export const metadata = { title: "Sign in · Admin" };
 
 export default async function LoginPage() {
   const problems = authSettingProblems(process.env);
-  if (problems.length === 0 && (await currentPrincipal())) redirect("/admin");
+  if (problems.length === 0 && (await currentPrincipal())) redirect("/admin/dashboard");
   const identity = await currentStoreIdentity();
   // A fresh installation has no Owner yet: the first one is created in setup.
   const state = problems.length === 0 ? await setupState(getDb()).catch(() => null) : null;

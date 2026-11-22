@@ -24,6 +24,7 @@ import { classifyOrderSearch, getOrderDetail, listOrders } from "../../src/modul
 import { dhakaToday } from "../../src/modules/orders/rules";
 import { getDashboard } from "../../src/modules/reports/dashboard";
 import { getPickingList } from "../../src/modules/reports/picking";
+import { getDailyActivity } from "../../src/modules/reports/trend";
 import { getCodReconciliation, getPeriodReport } from "../../src/modules/reports/summary";
 import { clearAuthState, count, createTestAuth, createVerifiedOwner } from "../support/auth";
 import { createTestVariant, TEST_ACTOR } from "../support/fixtures";
@@ -148,6 +149,31 @@ describe("period report and COD reconciliation", () => {
     expect(february.received.total.count).toBe(1);
     const filtered = validateExport({ dataset: "orders", format: "json", filters: { from: "2031-01-31", to: "2031-01-31" } });
     expect(await countExportRows(db, filtered)).toBe(1);
+  });
+});
+
+describe("dashboard daily activity", () => {
+  it("counts orders by Dhaka day, money only once the courier settled it, and fills empty days with zero", async () => {
+    const s = await newSku(10);
+    const range = { from: "2025-03-01", to: "2025-03-03" };
+    const before = await getDailyActivity(db, range);
+    const order = await submit([{ sku: s.sku, quantity: 1 }]);
+    // 1 March 2025 23:30 in Dhaka (test database only).
+    await pool.query("update orders set created_at = '2025-03-01T17:30:00Z' where id = $1", [order.id]);
+    await step(confirmOrderOnce, order.id);
+    await step(packOrderOnce, order.id);
+    await step(dispatchOrderOnce, order.id);
+    const total = (await getOrderDetail(db, order.id)).totalPaisa;
+    // Collected by the courier on 2 March, settled to the business on 3 March: only the settlement is the business's money.
+    await recordPaymentOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), kind: "collected", amountPaisa: total, occurredOn: "2025-03-02" });
+    await recordPaymentOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), kind: "settled", amountPaisa: total - 1_000, occurredOn: "2025-03-03" });
+    const after = await getDailyActivity(db, range);
+    expect(after.map((d) => d.date)).toEqual(["2025-03-01", "2025-03-02", "2025-03-03"]);
+    expect(after[0].ordersPlaced - before[0].ordersPlaced).toBe(1);
+    expect(after[0].orderValuePaisa - before[0].orderValuePaisa).toBe(total);
+    expect(after[1].ordersPlaced).toBe(before[1].ordersPlaced);
+    expect(after[1].receivedPaisa - before[1].receivedPaisa).toBe(0);
+    expect(after[2].receivedPaisa - before[2].receivedPaisa).toBe(total - 1_000);
   });
 });
 

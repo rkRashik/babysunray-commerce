@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dhakaDayStart, parseDateRange, rangeInstants } from "../../src/modules/reports/dates";
+import { dhakaDayStart, lastDays, parseDateRange, rangeInstants } from "../../src/modules/reports/dates";
 import { parseLowStockThreshold } from "../../src/modules/reports/dashboard";
 
 // Report date ranges: Dhaka calendar dates, both inclusive, as a half-open UTC interval.
@@ -22,6 +22,18 @@ describe("parseDateRange", () => {
     ["2024-01-01", "2026-01-01"],
   ])("refuses %s to %s", (from, to) => {
     expect(() => parseDateRange(from, to)).toThrow();
+  });
+});
+
+describe("lastDays (dashboard ranges)", () => {
+  it("counts back from today, inclusive, across a month end", () => {
+    expect(lastDays(1, "2026-11-23")).toEqual({ from: "2026-11-23", to: "2026-11-23" });
+    expect(lastDays(7, "2026-11-23")).toEqual({ from: "2026-11-17", to: "2026-11-23" });
+    expect(lastDays(30, "2026-03-01")).toEqual({ from: "2026-01-31", to: "2026-03-01" });
+  });
+  it("refuses a range that is empty or too long", () => {
+    expect(() => lastDays(0, "2026-11-23")).toThrow();
+    expect(() => lastDays(367, "2026-11-23")).toThrow();
   });
 });
 

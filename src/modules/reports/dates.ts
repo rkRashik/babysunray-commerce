@@ -33,6 +33,12 @@ export function parseDateRange(from: string | undefined, to: string | undefined,
   return range;
 }
 
+/** The last `days` Dhaka calendar days up to and including today (1 = today only). */
+export function lastDays(days: number, today = dhakaToday()): DateRange {
+  if (!Number.isSafeInteger(days) || days < 1 || days > MAX_RANGE_DAYS) throw invalidInput("days", `must be a whole number from 1 to ${MAX_RANGE_DAYS}`);
+  return { from: addDays(calendarDate(today, "today"), 1 - days), to: today };
+}
+
 /** The UTC offset of Asia/Dhaka at `instant`, in minutes (from the platform's time-zone data, not hardcoded). */
 function dhakaOffsetMinutes(instant: Date): number {
   const name = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, timeZoneName: "longOffset" })

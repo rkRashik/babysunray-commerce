@@ -62,7 +62,10 @@ test("the dashboard shows real queues and links to the matching order list; repo
   await expectLabelledFields(page);
   await expectNoAxeViolations(page);
 
-  await page.locator('[data-queue="to_pack"]').getByRole("link", { name: /^Show all/ }).click();
+  // The Owner's figures for the period, with order value kept apart from money received.
+  await expect(page.getByTestId("business-summary")).toContainText("order value, not money received");
+  await expect(page.getByTestId("dashboard-reconciled")).toHaveText("Records agree");
+  await page.locator('[data-queue="to_pack"]').getByRole("link", { name: /To pack/ }).click();
   await expect(page.getByRole("status").first()).toContainText("Confirmed, to pack");
   await expect(page.getByRole("table", { name: "Orders" }).getByRole("link").first()).toBeVisible();
   const ids = await page.getByRole("table", { name: "Orders" }).getByRole("link").evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).href));

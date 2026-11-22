@@ -55,10 +55,10 @@ test("signing out ends the session on the server, and the old cookie no longer o
   await replay.close();
 });
 
-test("a signed-in Owner who opens the sign-in page goes to the products", async ({ page }) => {
+test("a signed-in Owner who opens the sign-in page goes to the dashboard", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/login");
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/dashboard$/);
 });
 
 test("repeated wrong passwords hit the sign-in rate limit with a clear message", async ({ page }) => {
