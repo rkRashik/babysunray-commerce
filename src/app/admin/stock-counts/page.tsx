@@ -17,7 +17,7 @@ export default async function StockCountsPage() {
   const drafts = counts.filter((c) => c.status === "draft");
 
   return (
-    <AdminShell title="Stock counts" current="counts">
+    <AdminShell title="Stock counts" current="counts" description="Count what is on your shelves and correct the records. Nothing changes in stock until a count is applied.">
       <p className="text-sm text-gray-700">
         Compare the units on your shelves with the system. Nothing changes until you review the differences and apply them; each correction is recorded
         as a stock adjustment with your reason.

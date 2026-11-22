@@ -71,7 +71,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const open = links.filter((l) => l.state === "open");
 
   return (
-    <AdminShell title="Staff & access" current="staff" notice={notice}>
+    <AdminShell title="Staff & access" current="staff" notice={notice} description="Who can sign in to Admin and what each person may do.">
       <p className="max-w-prose text-sm text-gray-700">
         Everyone who works in Admin signs in with their own email and password. A role decides what they can see and change; the server checks it on every page and action. Staff can never
         become an Owner, and nothing here can change your own access.

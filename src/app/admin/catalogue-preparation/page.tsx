@@ -20,7 +20,7 @@ export default async function PreparationPage() {
 
   return (
     // Titled as the menu names it, so the page is found where the link said it would be.
-    <AdminShell title="Catalogue checklist" current="preparation">
+    <AdminShell title="Catalogue checklist" current="preparation" description="What your draft products still need before they can be published, counted across all drafts.">
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="of-stat">
           <dt>Draft products</dt>

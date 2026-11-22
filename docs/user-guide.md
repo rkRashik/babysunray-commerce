@@ -285,7 +285,9 @@ Every variant has its own stock page (click its code, the SKU).
 | Action | When |
 |---|---|
 | **Receive stock** | New goods arrived from the supplier |
-| **Adjust stock** | Something was damaged, lost or miscounted (a reason is required) |
+| **Adjust stock** | Something was damaged, lost or miscounted (a reason is required). It is a correction, so it waits behind its own button under **Receive stock**. |
+
+Only people whose role may receive or adjust stock see these forms; Orders Staff see the figures and the history only.
 
 The stock page shows three numbers, each with its meaning under it:
 

@@ -38,6 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   return (
     <AdminShell
       title="Reports"
+      description="Orders, money, stock and costs for the dates you choose, and the COD reconciliation with your couriers."
       current="reports"
       wide
       actions={

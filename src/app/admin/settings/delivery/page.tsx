@@ -19,7 +19,7 @@ export default async function DeliverySettingsPage({ searchParams }: { searchPar
   const { done } = await searchParams;
   const zones = new Map((await listDeliveryZones(getDb())).map((z) => [z.code, z]));
   return (
-    <AdminShell title="Delivery charges" current="delivery" notice={noticeFor(done)}>
+    <AdminShell title="Delivery charges" current="delivery" notice={noticeFor(done)} description="What customers pay for delivery in each area. An area without an active charge cannot take orders.">
       <p className="text-sm text-gray-700">
         The delivery charge added to each new order, by zone. Changing it never changes orders already placed. A zone without an active charge cannot take orders.
       </p>

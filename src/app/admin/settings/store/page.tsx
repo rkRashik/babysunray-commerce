@@ -76,7 +76,7 @@ export default async function StoreSettingsPage({ searchParams }: { searchParams
   const email = emailStatus();
 
   return (
-    <AdminShell title="Store settings" current="store" notice={noticeFor(done)}>
+    <AdminShell title="Store settings" current="store" notice={noticeFor(done)} description="Your shop's name, line, contact channels and logo, as customers see them.">
       {!schemaReady ? (
         <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           This database needs its latest update (migration 0021) before the store settings can be saved.

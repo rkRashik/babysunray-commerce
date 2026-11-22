@@ -93,7 +93,7 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
       { key: "staff", href: "/admin/staff", label: "Staff & access", icon: Users, permission: "users:manage" },
       { key: "security", href: "/admin/settings/security", label: "Account security", icon: KeyRound, permission: null },
       // A technical check of the stored photo files, not daily catalogue work.
-      { key: "media", href: "/admin/media-health", label: "Photo storage", icon: ImageIcon, permission: "catalog:read" },
+      { key: "media", href: "/admin/media-health", label: "Photo storage", icon: ImageIcon, permission: "catalog:write" },
     ],
   },
 ];

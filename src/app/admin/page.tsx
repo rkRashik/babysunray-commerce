@@ -305,6 +305,7 @@ export default async function ProductsPage({
   return (
     <AdminShell
       title="Products"
+      description="Your catalogue: drafts, published and archived products, with their stock and what they still need."
       current="products"
       wide
       actions={

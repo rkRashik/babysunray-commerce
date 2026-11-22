@@ -55,7 +55,7 @@ export default async function ProductReviewsPage({ searchParams }: { searchParam
   const [flags, states] = [await readinessFlags(db, ids), await reviewStates(db, ids)];
   const last = page.items.at(-1);
   return (
-    <AdminShell title="Product reviews" current="reviews">
+    <AdminShell title="Product reviews" current="reviews" description="Your own check of each product's content before publishing. A review publishes nothing.">
       <p className="text-sm text-gray-700">
         Draft products, oldest first, with what each still lacks and its internal review. Open a product to check it and record a review; any later change to its text, claims, sizes, photos, SKUs or prices
         makes the review outdated. Reviewing publishes nothing.

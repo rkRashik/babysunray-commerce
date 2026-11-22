@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedStorefrontProduct, signIn, testDatabase } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedSku, seedStorefrontProduct, signIn, testDatabase } from "./support";
 
 // Staff & access and manual advance payments (ADR-0013) in real browsers against the real server, Better Auth and
 // PostgreSQL: the Owner invites Orders Staff, the invitation is accepted in another browser, staff see only their pages
@@ -80,6 +80,12 @@ test("the Owner invites Orders Staff, who join with their own password and see o
     await staff.goto(path);
     await expect(staff.getByRole("heading", { name: "This page could not be shown" }), path).toBeVisible();
   }
+  // Stock is readable for answering customers, but the receive and adjust forms are not offered to this role.
+  const sku = await seedSku(2);
+  await staff.goto(`/admin/skus/${sku}`);
+  await expect(staff.getByTestId("on-hand")).toHaveText("2");
+  await expect(staff.getByRole("region", { name: "Receive stock" })).toHaveCount(0);
+  await expect(staff.getByText("Adjust stock")).toHaveCount(0);
 
   // The Owner sees the new person, with the history naming who did what; disabling signs them out at once.
   await page.reload();

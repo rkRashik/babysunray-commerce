@@ -233,6 +233,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <AdminShell
       title="Orders"
+      description="Every order and its next step. Choose a queue to see only the orders waiting for one kind of work."
       current="orders"
       wide
       notice={noticeFor(query.done)}

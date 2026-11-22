@@ -15,7 +15,7 @@ export default async function OnboardingPage() {
   const required = steps.filter((s) => s.required);
   const done = required.filter((s) => s.done).length;
   return (
-    <AdminShell title="Store setup" current="onboarding">
+    <AdminShell title="Store setup" current="onboarding" description="The settings a new shop needs, in order. Each step links to where it is done.">
       <p className="text-sm text-gray-700" data-testid="setup-progress">
         {done} of {required.length} essential steps done. You can do them in any order, and change everything later.
       </p>

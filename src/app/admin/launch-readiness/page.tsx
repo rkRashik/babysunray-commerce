@@ -23,7 +23,7 @@ export default async function LaunchReadinessPage() {
   const principal = await requireAdmin("launch:read");
   const readiness = await launchReadiness(getDb(), principal);
   return (
-    <AdminShell title="Launch readiness" current="launch">
+    <AdminShell title="Launch readiness" current="launch" description="What still stands between this shop and opening it to the public.">
       <div role="note" className="rounded border border-gray-400 bg-white p-4 text-sm">
         <p className="font-semibold">The public shop is closed.</p>
         <p className="mt-1">

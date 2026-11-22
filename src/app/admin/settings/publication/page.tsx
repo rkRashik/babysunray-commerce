@@ -18,7 +18,7 @@ export default async function PublicationSettingsPage({ searchParams }: { search
   const { settings, schemaReady } = await storeSettingsForAdmin(getDb(), principal);
   const chosen = Array.isArray(settings?.publicationRuleItems) ? (settings.publicationRuleItems as string[]) : READINESS_ITEMS.map((i) => i.id);
   return (
-    <AdminShell title="Publication requirements" current="publication" notice={noticeFor(done)}>
+    <AdminShell title="Publication requirements" current="publication" notice={noticeFor(done)} description="What every product must have before customers can see it.">
       <p className="text-sm text-gray-700" data-testid="rule-state">
         {settings?.publicationRuleApprovedAt
           ? `Approved on ${formatTime(settings.publicationRuleApprovedAt)}. Products must meet the ticked items and have a current review to be published.`

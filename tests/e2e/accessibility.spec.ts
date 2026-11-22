@@ -15,7 +15,7 @@ test("sign in and create a product with the keyboard only", async ({ page }) => 
   await expect(page.getByLabel("Password")).toBeFocused();
   await page.keyboard.type(ownerPassword());
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
   // Skip link first, then the navigation, in reading order.
   await page.keyboard.press("Tab");
@@ -49,7 +49,7 @@ test("an assisted order can be created with the keyboard only", async ({ page })
   await page.getByLabel("Email").fill(E2E_OWNER.email);
   await page.getByLabel("Password").fill(ownerPassword());
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await page.goto("/admin/orders/new");
   // Radio groups: Tab enters the group, arrow keys and Space choose.
   await page.getByLabel("Messenger").focus();
@@ -77,9 +77,9 @@ test("pages have one main landmark, a level-1 heading, labelled fields and Bangl
   await page.getByLabel("Email").fill(E2E_OWNER.email);
   await page.getByLabel("Password").fill(ownerPassword());
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
-  for (const path of ["/admin", "/admin/products/new"]) {
+  for (const path of ["/admin", "/admin/dashboard", "/admin/categories", "/admin/products/new"]) {
     await page.goto(path);
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);

@@ -34,7 +34,7 @@ export default async function PoliciesPage({ searchParams }: { searchParams: Pro
   const shown = selected ? [selected] : [];
   const histories = await Promise.all(shown.map((d) => policyHistory(db, principal, d.kind)));
   return (
-    <AdminShell title="Policies" current="policies" notice={noticeFor(done)}>
+    <AdminShell title="Policies" current="policies" notice={noticeFor(done)} description="Your delivery, return, exchange and privacy policies, in English and Bangla. Drafts stay private until you publish them.">
       <div role="note" className="rounded border border-gray-400 bg-white p-4 text-sm">
         <p className="font-semibold">Drafts are private. Customers see a policy only after you publish it here.</p>
         <p className="mt-1">

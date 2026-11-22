@@ -19,7 +19,7 @@ const POINTS = [
 export default async function PreviewIndex() {
   await requireAdmin("storefront:preview");
   return (
-    <AdminShell title="Storefront preview" current="preview">
+    <AdminShell title="Storefront preview" current="preview" description="The shop as customers will see it, including drafts. Only you and your staff can open it; the checkout here records nothing.">
       <p className="text-sm text-gray-700">
         A private preview of the storefront in the First Light design. No customer can see it, and it shows the same draft products, prices, stock, delivery charges, cart (kept in this browser) and checkout simulation as the services behind it.
       </p>

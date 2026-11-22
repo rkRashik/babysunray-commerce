@@ -58,7 +58,7 @@ export default async function ExportsPage({
   const recent = await listRecentExports(getDb(), principal);
 
   return (
-    <AdminShell title="Exports" current="exports">
+    <AdminShell title="Exports" current="exports" description="Download your records as a spreadsheet or file. Every export is logged with who made it and when.">
       <p className="text-sm text-gray-700">
         Exports are files for reading and keeping records. They are not a
         database backup and cannot restore the system. Some contain customer
