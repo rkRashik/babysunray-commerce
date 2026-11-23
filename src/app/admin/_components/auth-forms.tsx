@@ -74,7 +74,8 @@ export function SignInForm() {
   );
 }
 
-export function SignOutButton({ dark = false }: { dark?: boolean }) {
+/** Signs out through Better Auth, forgets this browser's order search, and goes to the sign-in page. */
+export function useSignOut() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   async function signOut() {
@@ -89,6 +90,11 @@ export function SignOutButton({ dark = false }: { dark?: boolean }) {
       router.refresh();
     }
   }
+  return { signOut, pending };
+}
+
+export function SignOutButton({ dark = false }: { dark?: boolean }) {
+  const { signOut, pending } = useSignOut();
   return (
     <button
       type="button"

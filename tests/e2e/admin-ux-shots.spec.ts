@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import sharp from "sharp";
-import { E2E_OWNER, ensureZones, signIn, testDatabase, uniqueName } from "./support";
+import { E2E_OWNER, ensureZones, signIn, testDatabase, uniqueName, acceptConfirmations } from "./support";
 
 // Review screenshots of the Admin's operational screens (Orders, Products, Dashboard, Reports, Catalogue preparation) at
 // desktop (1440 px) and phone (390 px) widths, with empty, filtered and error states, and an index.html gallery. Opt-in:
@@ -134,7 +134,7 @@ test("Admin operational UX review screenshots (opt-in: ADMIN_SHOTS_DIR)", async 
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-GB" });
   desktop.setDefaultTimeout(30_000);
   const page = await desktop.newPage();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await signIn(page);
 
   // Orders in every state the list shows: two to verify (one overdue), confirmed, packed, dispatched, delivered, cancelled.

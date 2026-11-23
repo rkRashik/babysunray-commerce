@@ -35,26 +35,28 @@ export function SizeChartEditor({
     <div className="space-y-4">
       <fieldset>
         <legend className="text-sm font-semibold">Measurements in this chart</legend>
-        <p className="text-[0.8125rem] text-gray-600">Untick what this product does not need. An unticked measurement is removed from the chart when you save.</p>
+        <p className="text-[0.8125rem] text-muted-foreground">Untick what this product does not need. An unticked measurement is removed from the chart when you save.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {points.map((p) => (
-            <label key={p} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-gray-300 bg-white px-3.5 text-[0.9375rem] font-medium hover:border-gray-900 has-[:checked]:border-gray-900 has-[:checked]:bg-amber-100 lg:min-h-9">
-              <input type="checkbox" checked={shown.has(p)} onChange={() => toggle(p)} className="h-4.5 w-4.5" />
+            <label key={p} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#d6d0c6] bg-card px-3 text-sm font-medium transition-colors duration-150 hover:border-input has-[:checked]:border-primary has-[:checked]:bg-tape-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring lg:min-h-9">
+              <input type="checkbox" checked={shown.has(p)} onChange={() => toggle(p)} className="size-4 focus:outline-none" />
               {labels[p]}
             </label>
           ))}
         </div>
       </fieldset>
       {columns.length === 0 ? (
-        <p className="rounded-xl bg-[var(--color-sf-warn-soft)] px-4 py-3 text-sm">No measurement is ticked: saving now leaves the size chart empty.</p>
+        <p className="rounded-lg border border-[#ecd9a8] bg-warning-soft px-4 py-3 text-sm text-[#4f3500]">No measurement is ticked: saving now leaves the size chart empty.</p>
       ) : null}
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
-        <table className="of-table w-auto min-w-full">
-          <thead>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-auto min-w-full text-sm">
+          <thead className="bg-muted/60 text-xs text-muted-foreground">
             <tr>
-              <th scope="col">Size</th>
+              <th scope="col" className="sticky left-0 bg-[#f7f6f3] px-4 py-2.5 text-left font-semibold">
+                Size
+              </th>
               {points.map((p) => (
-                <th key={p} scope="col" hidden={!shown.has(p)}>
+                <th key={p} scope="col" hidden={!shown.has(p)} className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">
                   {labels[p]} <span className="font-normal">(cm)</span>
                 </th>
               ))}
@@ -62,12 +64,12 @@ export function SizeChartEditor({
           </thead>
           <tbody>
             {sizes.map((size, i) => (
-              <tr key={size}>
-                <th scope="row" className="font-medium whitespace-nowrap">
+              <tr key={size} className="border-t">
+                <th scope="row" className="sticky left-0 bg-card px-4 py-2 text-left font-semibold whitespace-nowrap">
                   {size}
                 </th>
                 {points.map((p) => (
-                  <td key={p} hidden={!shown.has(p)}>
+                  <td key={p} hidden={!shown.has(p)} className="px-3 py-2">
                     <CellInput name={`m${i}${p}`} label={`${labels[p]} (cm), size ${size}`} defaultValue={values[`${size}|${p}`] ?? ""} disabled={!shown.has(p)} />
                   </td>
                 ))}

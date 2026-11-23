@@ -1,7 +1,14 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, CircleX, ListChecks, type LucideIcon, PackageX, PhoneCall, Plus, Printer, SearchCheck, Truck, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, Plus, Printer } from "lucide-react";
 import { Suspense } from "react";
 import Link from "next/link";
+import { Badge, type badgeVariants } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
+import { Scale } from "@/components/ui/scale";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDb } from "@/db/client";
+import { cn } from "@/lib/utils";
 import { type Permission, ROLE_INFO, roleHasPermission } from "@/modules/auth/permissions";
 import type { Principal } from "@/modules/auth/principal";
 import { preparationOverview } from "@/modules/catalogue/preparation";
@@ -15,12 +22,11 @@ import { lastDays } from "@/modules/reports/dates";
 import { getPeriodReport } from "@/modules/reports/summary";
 import { getDailyActivity } from "@/modules/reports/trend";
 import { storeSetupProgress } from "@/modules/settings/progress";
-import { DailyBarChart } from "../_components/bar-chart";
 import { AutoRefresh, RefreshButton } from "../_components/refresh-button";
-import { PageSkeleton } from "../_components/skeleton";
-import { AdminShell, Section, formatTime } from "../_components/shell";
+import { AdminShell, formatTime } from "../_components/shell";
 import { requireAdmin } from "../_lib/session";
-import { bdt, relative, StatusPill } from "../orders/_components/labels";
+import { bdt, label as statusLabel, relative, tone } from "../orders/_components/labels";
+import { TrendChart, type TrendDay } from "./_components/trend-chart";
 
 export const metadata = { title: "Dashboard · Admin" };
 
@@ -28,14 +34,14 @@ export const metadata = { title: "Dashboard · Admin" };
 // for a role that may see them); every figure is read from the database as it is now, nothing is a target or estimate.
 // Order counts and order values are never called sales or revenue: money counts once it is recorded as received.
 
-const RANGES = { today: { days: 1, label: "Today" }, "7d": { days: 7, label: "Last 7 days" }, "30d": { days: 30, label: "Last 30 days" } } as const;
+const RANGES = { today: { days: 1, label: "Today" }, "7d": { days: 7, label: "7 days" }, "30d": { days: 30, label: "30 days" } } as const;
 type RangeKey = keyof typeof RANGES;
 const isRange = (v: unknown): v is RangeKey => typeof v === "string" && Object.hasOwn(RANGES, v);
 
 // Queues where someone must act now (a call, a decision), in that order, and the permission that may act on each.
 const URGENT: OrderQueue[] = ["overdue", "cancellation_requests", "payment_to_verify", "refund_due", "pending"];
-// The day's order work, in the order it happens.
-const PIPELINE: OrderQueue[] = ["to_pack", "to_dispatch", "in_transit", "returning", "awaiting_collection", "unsettled"];
+// The order tape: the day's order work in the order it happens, then parcels coming back.
+const PIPELINE: OrderQueue[] = ["to_pack", "to_dispatch", "in_transit", "awaiting_collection", "unsettled", "returning"];
 const QUEUE_PERMISSIONS: Partial<Record<OrderQueue, Permission[]>> = {
   payment_to_verify: ["payments:verify"],
   refund_due: ["payments:verify", "payments:record"],
@@ -81,34 +87,14 @@ const URGENT_TITLE: Partial<Record<OrderQueue, (n: number) => string>> = {
   refund_due: (n) => `${plural(n, "cancelled order")} with an advance to refund`,
 };
 
-type Attention = { key: string; tone: "bad" | "wait"; icon: LucideIcon; count: number; title: string; why: string; href: string; action: string; queue?: OrderQueue; orders?: React.ReactNode };
+type Attention = { key: string; tone: "bad" | "wait"; count: number; title: string; why: string; href: string; action: string; queue?: OrderQueue; orders?: React.ReactNode };
 
-/** One thing that needs attention: what happened (count and title), why it matters, the oldest orders, and where to act. */
-function AttentionRow({ a }: { a: Attention }) {
-  const Icon = a.icon;
+const BADGE: Record<string, NonNullable<Parameters<typeof badgeVariants>[0]>["tone"]> = { ok: "success", wait: "warning", move: "info", bad: "danger", quiet: "neutral" };
+function Status({ value }: { value: string }) {
   return (
-    <li className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center" data-queue={a.queue}>
-      <span className="flex min-w-0 flex-1 gap-3">
-        <span className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${a.tone === "bad" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`} aria-hidden="true">
-          <Icon size={18} strokeWidth={2} />
-        </span>
-        <span className="min-w-0 space-y-0.5">
-          <span className="block font-semibold">
-            <span className="tabular-nums" data-testid={a.queue ? `count-${a.queue}` : undefined}>
-              {a.count}
-            </span>{" "}
-            {a.title}
-          </span>
-          <span className="block text-sm text-gray-700">{a.why}</span>
-          {a.orders}
-        </span>
-      </span>
-      {/* Problems get the filled button; the rest an outline, so the eye goes to the overdue first. */}
-      <Link href={a.href} className={`of-btn of-btn-sm self-start sm:self-center ${a.tone === "bad" ? "of-btn-ink" : "of-btn-line"}`}>
-        {a.action}
-        <ArrowRight aria-hidden="true" size={16} />
-      </Link>
-    </li>
+    <Badge tone={BADGE[tone(value)] ?? "neutral"} dot>
+      {statusLabel(value)}
+    </Badge>
   );
 }
 
@@ -121,93 +107,32 @@ function placed(at: Date, now: Date): string {
 
 const productName = (r: StockRow) => r.nameEn ?? r.nameBn ?? "Product";
 const variantText = (r: StockRow) => [r.size, r.colour].filter(Boolean).join(" · ") || "No size or colour";
+const can = (p: Principal, permission: Permission) => roleHasPermission(p.role, permission);
+const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long" });
+const dayShort = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const dayLong = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
-/** Stock rows with the product and its variant first and the SKU second: a table from tablet width, plain rows on a phone. */
-function StockTable({ rows, caption }: { rows: StockRow[]; caption: string }) {
+/** The period switch: three links (the figures are read on the server), the current one raised. */
+function RangeSwitch({ range }: { range: RangeKey }) {
   return (
-    <>
-      <ul aria-label={caption} className="divide-y divide-gray-200 rounded-xl border border-gray-200 md:hidden">
-        {rows.map((r) => (
-          <li key={r.variantId}>
-            <Link href={`/admin/skus/${encodeURIComponent(r.sku)}`} className="of-row-link block space-y-1 px-4 py-3">
-              <span className="of-row-title block font-semibold break-words" lang={r.nameEn ? undefined : "bn"}>
-                {productName(r)}
-              </span>
-              <span className="block text-sm text-gray-700">
-                {variantText(r)} · SKU {r.sku}
-              </span>
-              <span className="flex gap-4 text-sm tabular-nums">
-                <span>
-                  On hand <strong>{r.onHand}</strong>
-                </span>
-                <span>
-                  Reserved <strong>{r.reserved}</strong>
-                </span>
-                <span>
-                  Available <strong>{r.available}</strong>
-                </span>
-              </span>
+    <nav aria-label="Period">
+      <ul className="inline-grid h-12 grid-cols-3 items-center gap-0.5 rounded-lg bg-secondary p-0.5 lg:h-9">
+        {(Object.keys(RANGES) as RangeKey[]).map((k) => (
+          <li key={k}>
+            <Link
+              href={`/admin/dashboard?range=${k}`}
+              scroll={false}
+              aria-current={k === range ? "page" : undefined}
+              className="inline-flex h-11 w-full items-center justify-center rounded-md px-3 text-[0.8125rem] lg:h-8 font-semibold text-muted-foreground no-underline transition-colors duration-150 hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-panel"
+            >
+              {RANGES[k].label}
             </Link>
           </li>
         ))}
       </ul>
-      <div className="hidden overflow-hidden rounded-xl border border-gray-200 md:block">
-        <table className="of-table">
-          <caption className="sr-only">{caption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Product</th>
-              <th scope="col">Variant</th>
-              <th scope="col" className="num">
-                On hand
-              </th>
-              <th scope="col" className="num">
-                Reserved
-              </th>
-              <th scope="col" className="num">
-                Available
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.variantId}>
-                <td className="font-medium" lang={r.nameEn ? undefined : "bn"}>
-                  {productName(r)}
-                </td>
-                <td>
-                  <Link href={`/admin/skus/${encodeURIComponent(r.sku)}`} className="of-row-link block">
-                    <span className="of-row-title block text-sm">{variantText(r)}</span>
-                    <span className="block text-xs text-gray-600">SKU {r.sku}</span>
-                  </Link>
-                </td>
-                <td className="num">{r.onHand}</td>
-                <td className="num">{r.reserved}</td>
-                <td className="num font-semibold">{r.available}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+    </nav>
   );
 }
-
-/** One figure in a strip of figures: its name, the number, and what it does and does not include. */
-function Metric({ term, value, note, testId }: { term: string; value: React.ReactNode; note: React.ReactNode; testId?: string }) {
-  return (
-    <div className="of-metric">
-      <dt>{term}</dt>
-      <dd data-testid={testId}>{value}</dd>
-      <dd className="of-metric-note">{note}</dd>
-    </div>
-  );
-}
-
-/** A titled card for the side column. */
-const Panel = Section;
-
-const can = (p: Principal, permission: Permission) => roleHasPermission(p.role, permission);
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // Any signed-in Admin user; each part below checks its own permission before its data is read.
@@ -220,30 +145,47 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <AdminShell
       title="Dashboard"
       current="dashboard"
-      wide
-      description={owner ? "Your shop at a glance: what needs you, orders, money and stock." : `What needs you today, as ${ROLE_INFO[principal.role].label}.`}
+      design="new"
+      description={owner ? today.format(new Date()) : `${today.format(new Date())}, as ${ROLE_INFO[principal.role].label}`}
       actions={
         <>
+          {can(principal, "reports:read") ? <RangeSwitch range={range} /> : null}
           {can(principal, "catalog:write") ? (
-            <Link href="/admin/products/new" className={`of-btn ${can(principal, "orders:write") ? "of-btn-line" : "of-btn-primary"}`}>
-              <Plus aria-hidden="true" size={18} strokeWidth={2} />
-              Add product
-            </Link>
+            <Button asChild variant={can(principal, "orders:write") ? "outline" : "default"}>
+              <Link href="/admin/products/new">
+                <Plus aria-hidden="true" />
+                Add product
+              </Link>
+            </Button>
           ) : null}
           {can(principal, "orders:write") ? (
-            <Link href="/admin/orders/new" className="of-btn of-btn-primary">
-              <Plus aria-hidden="true" size={18} strokeWidth={2} />
-              New order
-            </Link>
+            <Button asChild>
+              <Link href="/admin/orders/new">
+                <Plus aria-hidden="true" />
+                New order
+              </Link>
+            </Button>
           ) : null}
         </>
       }
     >
       {/* Access is checked before anything is sent; only then the figures stream in behind a placeholder. */}
-      <Suspense fallback={<PageSkeleton />}>
+      <Suspense fallback={<DashboardSkeleton />}>
         <DashboardBody principal={principal} rawLow={rawLow} range={range} />
       </Suspense>
     </AdminShell>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the dashboard" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
+      <div className="space-y-6">
+        <Skeleton className="h-28 w-full rounded-xl" />
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </div>
+      <Skeleton className="h-80 w-full rounded-xl" />
+    </div>
   );
 }
 
@@ -286,32 +228,28 @@ async function DashboardBody({ principal, rawLow, range }: { principal: Principa
       key: q.queue,
       queue: q.queue,
       tone: q.queue === "pending" ? "wait" : "bad",
-      icon: q.queue === "pending" ? PhoneCall : q.queue === "overdue" ? AlertTriangle : q.queue === "payment_to_verify" || q.queue === "refund_due" ? Wallet : CircleX,
       count: q.count,
       title: URGENT_TITLE[q.queue]!(q.count),
       why: WHY[q.queue]!.why,
       href: `/admin/orders?queue=${q.queue}`,
       action: WHY[q.queue]!.action,
       orders: (
-        <span className="block text-sm text-gray-700">
-          Oldest:{" "}
-          {q.oldest.slice(0, 3).map((o, i) => (
-            <span key={o.id}>
-              {i ? ", " : null}
-              <Link prefetch={false} href={`/admin/orders/${o.id}`} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 lg:min-h-0">
+        <ul className="mt-1.5 space-y-0.5 text-[0.8125rem]">
+          {q.oldest.slice(0, 3).map((o) => (
+            <li key={o.id} className="flex flex-wrap items-baseline gap-x-2">
+              <Link prefetch={false} href={`/admin/orders/${o.id}`} className="inline-flex min-h-11 items-center font-semibold tabular-nums underline lg:min-h-0">
                 {formatOrderNumber(o.number)}
-              </Link>{" "}
-              <span className="text-gray-600">({detail(q.queue, o, now)})</span>
-            </span>
+              </Link>
+              <span className="text-muted-foreground">{detail(q.queue, o, now)}</span>
+            </li>
           ))}
-        </span>
+        </ul>
       ),
     }));
   if (d && setup && d.unconfiguredZones.length)
     attention.push({
       key: "zones",
       tone: "bad",
-      icon: Truck,
       count: d.unconfiguredZones.length,
       title: plural(d.unconfiguredZones.length, "delivery zone") + " without a charge",
       why: `${d.unconfiguredZones.map((z) => ZONE_LABELS[z]).join(" and ")} cannot take orders until you set an active delivery charge.`,
@@ -322,22 +260,20 @@ async function DashboardBody({ principal, rawLow, range }: { principal: Principa
     attention.push({
       key: "stock",
       tone: "wait",
-      icon: PackageX,
       count: d.stock.zeroAvailable.count,
       title: plural(d.stock.zeroAvailable.count, "SKU") + " out of stock",
       why: "No unit is available, so customers cannot buy these sizes. Receive stock on each SKU's page when it arrives.",
-      href: "#section-stock-availability",
+      href: "#stock-heading",
       action: "See which",
     });
   if (canOrders && inspection)
     attention.push({
       key: "inspection",
       tone: "wait",
-      icon: SearchCheck,
       count: inspection,
       title: plural(inspection, "returned unit") + " awaiting inspection",
       why: "Returned and RTO goods cannot be sold until you inspect them: pass them back into stock or keep them out.",
-      href: "#section-returns-and-inspection",
+      href: "#returns-heading",
       action: "See returns",
     });
   const openCounts = (counts ?? []).filter((c) => c.status === "draft");
@@ -345,13 +281,14 @@ async function DashboardBody({ principal, rawLow, range }: { principal: Principa
     attention.push({
       key: "counts",
       tone: "wait",
-      icon: ListChecks,
       count: openCounts.length,
       title: plural(openCounts.length, "stock count") + " in progress",
       why: "Enter what you counted, then apply the count (a Manager or the Owner) or discard it. Stock changes only when a count is applied.",
       href: `/admin/stock-counts/${openCounts[0].id}`,
       action: openCounts.length === 1 ? "Open the count" : "Open the latest",
     });
+  // Problems first, then what is waiting; each group keeps its order.
+  attention.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "bad" ? -1 : 1));
   const clear = urgent.filter((q) => q.count === 0);
   const pipeline = PIPELINE.filter(mayQueue).map((k) => byQueue.get(k)!);
 
@@ -362,410 +299,589 @@ async function DashboardBody({ principal, rawLow, range }: { principal: Principa
   const status = report?.received.byOrderStatus ?? {};
   const waiting = (status.pending_verification?.count ?? 0) + (status.verification_expired?.count ?? 0);
   const out = report?.outstanding;
+  const trend: TrendDay[] | null = daily
+    ? daily.map((x) => {
+        const date = new Date(`${x.date}T00:00:00Z`);
+        return { date: x.date, day: dayShort.format(date), weekday: dayLong.format(date), orders: x.ordersPlaced, receivedPaisa: x.receivedPaisa, ordersText: String(x.ordersPlaced), receivedText: bdt(x.receivedPaisa) };
+      })
+    : null;
+
+  const setupDone = essential.length - setupLeft.length;
 
   return (
     <div className="space-y-6">
       <AutoRefresh />
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
+      <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-muted-foreground">
         <span data-testid="generated-at">Updated {formatTime(now)}</span>
-        <span aria-hidden="true">·</span>
         <span>Refreshes every 5 minutes while open</span>
-        <RefreshButton />
-      </p>
+        <RefreshButton quiet />
+      </div>
 
       {setupLeft.length ? (
-        <Link href="/admin/onboarding" className="of-card flex items-center gap-4 px-4 py-3 hover:bg-[#fdfaf5]" data-testid="setup-card">
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">
-              Store setup: {essential.length - setupLeft.length} of {essential.length} essential steps done
-            </span>
-            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-gray-200" aria-hidden="true">
-              <span className="block h-full rounded-full bg-sf-sun" style={{ width: `${Math.round(((essential.length - setupLeft.length) / essential.length) * 100)}%` }} />
-            </span>
-            <span className="mt-1 block text-xs text-gray-600">Next: {setupLeft[0].title}</span>
+        <Link
+          href="/admin/onboarding"
+          className="group flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-5 py-3 text-foreground no-underline shadow-panel transition-colors duration-150 hover:border-[#d6d0c6]"
+          data-testid="setup-card"
+        >
+          <span className="text-sm font-semibold">Store setup</span>
+          <Scale done={setupDone} total={essential.length} className="w-40 sm:w-56" />
+          <span className="text-[0.8125rem] text-muted-foreground tabular-nums">
+            {setupDone} of {essential.length} essential steps done
           </span>
-          <ArrowRight aria-hidden="true" size={18} className="shrink-0 text-gray-600" />
+          <span className="min-w-0 flex-1 text-sm">Next: {setupLeft[0].title}</span>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
         </Link>
       ) : null}
 
-      {report && m ? (
-        <section aria-labelledby="business-heading" className="of-card overflow-hidden" data-testid="business-summary">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 lg:px-6">
-            <h2 id="business-heading" className="text-[1.0625rem] font-bold">
-              Orders and money
-            </h2>
-            <nav aria-label="Period">
-              <ul className="flex flex-wrap gap-1.5">
-                {(Object.keys(RANGES) as RangeKey[]).map((k) => (
-                  <li key={k}>
-                    <Link href={`/admin/dashboard?range=${k}`} aria-current={k === range ? "page" : undefined} className="of-chip" scroll={false}>
-                      {RANGES[k].label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </div>
-          <dl className="of-metrics mt-4">
-            <Metric
-              term="Orders placed"
-              testId="metric-orders"
-              value={report.received.total.count}
-              note={
-                <>
-                  {bdt(report.received.total.amountPaisa)} order value, not money received. Now: {waiting} awaiting verification, {status.cancelled?.count ?? 0} cancelled.
-                </>
-              }
-            />
-            <Metric
-              term="Money received by you"
-              testId="metric-received"
-              value={bdt(received)}
-              note={
-                <>
-                  COD settled by couriers {bdt(m.settled.amountPaisa)}, advance payments verified {bdt(m.advanceReceived.amountPaisa - m.advanceReversed.amountPaisa)}.
-                </>
-              }
-            />
-            <Metric term="COD collected by couriers" testId="metric-collected" value={bdt(m.collected.amountPaisa)} note="Collected from customers; yours once the courier settles it." />
-            <Metric
-              term="Refunds paid"
-              testId="metric-refunds"
-              value={bdt(m.refunded.amountPaisa + m.advanceRefunded.amountPaisa)}
-              note={
-                <>
-                  Return refunds {bdt(m.refunded.amountPaisa)}, advance refunds {bdt(m.advanceRefunded.amountPaisa)}.
-                </>
-              }
-            />
-          </dl>
-          {daily ? (
-            <div className="grid gap-6 border-t border-gray-200 px-5 py-5 lg:grid-cols-2 lg:px-6">
-              <DailyBarChart title="Orders placed per day" testId="chart-orders" integer points={daily.map((x) => ({ date: x.date, value: x.ordersPlaced }))} format={(n) => String(n)} />
-              <DailyBarChart
-                title="Money received by you per day"
-                testId="chart-received"
-                points={daily.map((x) => ({ date: x.date, value: x.receivedPaisa }))}
-                format={bdt}
-                axisFormat={(p) => (p >= 100_000_00 ? `৳${Math.round(p / 100_000_00)}L` : p >= 100_000 ? `৳${Math.round(p / 100_000)}k` : `৳${Math.round(p / 100)}`)}
-              />
+      {pipeline.length ? <OrderTape pipeline={pipeline} /> : null}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_23rem] xl:grid-rows-[auto_1fr]">
+        {/* What needs someone now: first on a phone, beside the figures on a desktop. */}
+        {canOrders || attention.length ? (
+          <section aria-labelledby="attention-heading" className="overflow-hidden rounded-xl border bg-card shadow-panel xl:col-start-2 xl:row-start-1">
+            <div className="flex items-baseline justify-between gap-3 border-b px-5 pt-4 pb-3">
+              <h2 id="attention-heading" className="text-[0.9375rem] font-semibold">
+                Needs attention
+              </h2>
+              <span className="text-[0.8125rem] text-muted-foreground">{attention.length ? "Problems first" : "All checked"}</span>
             </div>
-          ) : (
-            <p className="border-t border-gray-200 px-5 py-3 text-sm text-gray-600 lg:px-6">Choose 7 or 30 days to see the figures day by day.</p>
-          )}
-          <p className="border-t border-gray-200 bg-[#fbf8f3] px-5 py-2.5 text-xs text-gray-600 lg:px-6">
-            Orders by when they were placed (Dhaka time); money by the date you recorded for it. No profit or cost of goods is recorded, so none is shown.{" "}
-            <Link href="/admin/reports" className="font-semibold text-gray-800 underline underline-offset-4">
-              Full report
-            </Link>
-          </p>
-        </section>
-      ) : null}
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          {canOrders || attention.length ? (
-            <Section title="Needs attention">
-              {attention.length ? (
-                <ul className="divide-y divide-gray-200" aria-label="Things that need you">
-                  {attention.map((a) => (
-                    <AttentionRow key={a.key} a={a} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="flex items-center gap-2 text-sm text-gray-700">
-                  <CheckCircle2 aria-hidden="true" size={18} className="text-green-700" />
-                  Nothing needs you right now.
-                </p>
-              )}
-              {clear.length ? (
-                <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-gray-200 pt-3 text-sm text-gray-600" aria-label="Also checked, nothing waiting">
-                  {clear.map((q) => (
-                    <li key={q.queue} data-queue={q.queue} title={q.label}>
-                      {TITLES[q.queue]}{" "}
-                      <span className="font-semibold tabular-nums text-gray-500" data-testid={`count-${q.queue}`}>
-                        {q.count}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </Section>
-          ) : null}
-
-          {pipeline.length ? (
-            <section aria-labelledby="flow-heading" className="of-card overflow-hidden">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 lg:px-6">
-                <h2 id="flow-heading" className="text-[1.0625rem] font-bold">
-                  Orders in progress
-                </h2>
-                <Link href="/admin/print/picking" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline lg:min-h-0">
-                  <Printer aria-hidden="true" size={16} />
-                  Picking list
-                </Link>
-              </div>
-              <ul className="of-pipeline mt-4" aria-label="Queues in progress">
-                {pipeline.map((q) => (
-                  <li key={q.queue} data-queue={q.queue} data-empty={q.count === 0 ? "true" : undefined}>
-                    {q.count ? (
-                      <Link href={`/admin/orders?queue=${q.queue}`} className="of-pipeline-cell">
-                        <span className="of-pipeline-n" data-testid={`count-${q.queue}`}>
-                          {q.count}
-                        </span>
-                        <span className="of-pipeline-title">
-                          {TITLES[q.queue]}
-                          <ArrowRight aria-hidden="true" size={14} />
-                        </span>
-                        <span className="of-pipeline-note">{q.label}</span>
-                      </Link>
-                    ) : (
-                      <span className="of-pipeline-cell">
-                        <span className="of-pipeline-n" data-testid={`count-${q.queue}`}>
-                          0
-                        </span>
-                        <span className="of-pipeline-title">{TITLES[q.queue]}</span>
-                        <span className="of-pipeline-note">{q.label}</span>
-                      </span>
-                    )}
+            {attention.length ? (
+              <ol className="divide-y" aria-label="Things that need you">
+                {attention.map((a) => (
+                  <AttentionRow key={a.key} a={a} />
+                ))}
+              </ol>
+            ) : (
+              <p className="flex items-center gap-2 px-5 py-4 text-sm">
+                <CheckCircle2 aria-hidden="true" className="size-4.5 text-success" />
+                Nothing needs you right now.
+              </p>
+            )}
+            {clear.length ? (
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t bg-muted/60 px-5 py-2.5 text-xs text-muted-foreground" aria-label="Also checked, nothing waiting">
+                {clear.map((q) => (
+                  <li key={q.queue} data-queue={q.queue} title={q.label}>
+                    {TITLES[q.queue]}{" "}
+                    <span className="font-semibold tabular-nums" data-testid={`count-${q.queue}`}>
+                      {q.count}
+                    </span>
                   </li>
                 ))}
               </ul>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* One work surface for the period, the latest orders and stock, divided by hairlines rather than cut into cards. */}
+        <div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card shadow-panel xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          {report && m ? (
+            <section aria-labelledby="business-heading" data-testid="business-summary" className="px-5 pt-5 pb-5 lg:px-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 id="business-heading" className="text-[0.9375rem] font-semibold">
+                  Orders and money, {range === "today" ? "today" : `last ${RANGES[range].days} days`}
+                </h2>
+                <Button asChild variant="link" size="sm">
+                  <Link href="/admin/reports">Full report</Link>
+                </Button>
+              </div>
+              <p className="text-[0.8125rem] text-muted-foreground">Orders by when they were placed (Dhaka time); money by the date you recorded it. No profit or cost of goods is recorded, so none is shown.</p>
+              <div className="mt-5 grid gap-x-10 gap-y-6 2xl:grid-cols-[minmax(15rem,19rem)_minmax(0,1fr)]">
+                {/* The figures, led by scale: money received first, then orders, then the two ledger lines; beside the chart only on a very wide screen. */}
+                <dl className="grid gap-x-8 sm:grid-cols-2 2xl:block">
+                  <div className="pb-5">
+                    <dt className="text-sm font-medium text-muted-foreground">Money received by you</dt>
+                    <dd className="mt-1 text-[2.75rem] leading-none font-semibold tracking-[-0.03em] tabular-nums lg:text-[3.25rem]" data-testid="metric-received">
+                      {bdt(received)}
+                    </dd>
+                    <dd className="mt-2 text-xs leading-snug text-muted-foreground">
+                      COD settled by couriers {bdt(m.settled.amountPaisa)}, advance payments verified {bdt(m.advanceReceived.amountPaisa - m.advanceReversed.amountPaisa)}.
+                    </dd>
+                  </div>
+                  <div className="pb-5">
+                    <dt className="text-sm font-medium text-muted-foreground">Orders placed</dt>
+                    <dd className="mt-1 text-[2rem] leading-none font-semibold tracking-[-0.02em] tabular-nums" data-testid="metric-orders">
+                      {report.received.total.count}
+                    </dd>
+                    <dd className="mt-2 text-xs leading-snug text-muted-foreground">
+                      {bdt(report.received.total.amountPaisa)} order value, not money received. Now: {waiting} awaiting verification, {status.cancelled?.count ?? 0} cancelled.
+                    </dd>
+                  </div>
+                  <LedgerLine term="COD collected by couriers" testId="metric-collected" value={bdt(m.collected.amountPaisa)} note="Collected from customers; yours once the courier settles it." />
+                  <LedgerLine
+                    term="Refunds paid"
+                    testId="metric-refunds"
+                    value={bdt(m.refunded.amountPaisa + m.advanceRefunded.amountPaisa)}
+                    note={`Return refunds ${bdt(m.refunded.amountPaisa)}, advance refunds ${bdt(m.advanceRefunded.amountPaisa)}.`}
+                    last
+                  />
+                </dl>
+                <div className="min-w-0">
+                  {trend ? (
+                    <TrendChart days={trend} />
+                  ) : (
+                    <p className="flex h-full min-h-40 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Choose 7 or 30 days to see the figures day by day.</p>
+                  )}
+                </div>
+              </div>
             </section>
           ) : null}
 
           {recent ? (
-            <Section
-              title="Latest orders"
-              action={
-                <Link href="/admin/orders" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline lg:min-h-0">
-                  All orders
-                  <ArrowRight aria-hidden="true" size={15} />
-                </Link>
-              }
-            >
+            <section aria-labelledby="latest-heading">
+              <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-2 lg:px-6">
+                <h2 id="latest-heading" className="text-[0.9375rem] font-semibold">
+                  Latest orders
+                </h2>
+                <Button asChild variant="ghost" size="sm" className="-mr-2">
+                  <Link href="/admin/orders">
+                    All orders
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
               {recent.items.length === 0 ? (
-                <p className="text-sm text-gray-700">No orders yet. Orders placed in the shop or entered here with New order appear first in this list.</p>
+                <p className="px-5 pb-5 text-sm text-muted-foreground lg:px-6">No orders yet. Orders placed in the shop or entered here with New order appear first in this list.</p>
               ) : (
-                <ul className="divide-y divide-gray-200" data-testid="latest-orders">
-                  {recent.items.map((o) => (
-                    <li key={o.id}>
-                      <Link href={`/admin/orders/${o.id}`} prefetch={false} className="of-row-link flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
-                        <span className="of-row-title min-w-[7.5rem] font-semibold tabular-nums">{formatOrderNumber(o.number)}</span>
-                        <span className="text-sm text-gray-600">{placed(o.createdAt, now)}</span>
-                        <span className="flex flex-1 flex-wrap gap-1.5">
-                          <StatusPill value={o.orderStatus} />
-                          {o.orderStatus === "confirmed" ? <StatusPill value={o.fulfilmentStatus} /> : null}
-                        </span>
-                        <span className="ml-auto font-semibold tabular-nums">{bdt(o.totalPaisa)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-          ) : null}
-        </div>
-
-        <aside aria-label="Summary" className="space-y-6">
-          {out ? (
-            <Panel title="Money not yet with you" action={<span className="of-pill" data-tone={out.reconciled ? "ok" : "bad"} data-testid="dashboard-reconciled">{out.reconciled ? "Records agree" : "Check records"}</span>}>
-              <dl className="divide-y divide-gray-200 text-sm" data-testid="money-outstanding">
-                {(
-                  [
-                    ["Held by couriers", out.heldByCourier, "Collected, not yet settled to you or recorded as a fee."],
-                    ["COD to collect", out.awaitingCollection, "Dispatched or delivered, not yet collected."],
-                    ["Expected COD, not dispatched", out.verifiedNotDispatched, "Confirmed orders still with you."],
-                    ["Advance refunds due", out.advanceRefundDue, "Verified advance money on cancelled or returned orders."],
-                  ] as const
-                ).map(([term, b, note]) => (
-                  <div key={term} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <dt>
-                      <span className="font-medium">{term}</span>
-                      <span className="block text-xs text-gray-600">
-                        {note} {b.count ? `${b.count} ${plural(b.count, "order")}.` : ""}
-                      </span>
-                    </dt>
-                    <dd className="font-semibold whitespace-nowrap tabular-nums">{bdt(b.amountPaisa)}</dd>
-                  </div>
-                ))}
-              </dl>
-              <Link href="/admin/reports?tab=cod" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline lg:min-h-0">
-                COD reconciliation
-                <ArrowRight aria-hidden="true" size={15} />
-              </Link>
-            </Panel>
-          ) : null}
-
-          {catalogue ? (
-            <Panel
-              title="Catalogue"
-              action={
-                <Link href="/admin/catalogue-preparation" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline lg:min-h-0">
-                  Checklist
-                  <ArrowRight aria-hidden="true" size={15} />
-                </Link>
-              }
-            >
-              <dl className="grid grid-cols-2 gap-3" data-testid="catalogue-summary">
-                <div className="rounded-xl bg-[var(--color-sf-mist)] px-3 py-2">
-                  <dt className="text-xs text-gray-600">Published</dt>
-                  <dd className="text-xl font-bold tabular-nums">{catalogue.published}</dd>
-                </div>
-                <div className="rounded-xl bg-[var(--color-sf-mist)] px-3 py-2">
-                  <dt className="text-xs text-gray-600">Drafts</dt>
-                  <dd className="text-xl font-bold tabular-nums">{catalogue.drafts}</dd>
-                </div>
-              </dl>
-              {catalogue.drafts ? (
-                <ul className="space-y-1 text-sm">
-                  {READINESS_ITEMS.filter((i) => catalogue.unmet[i.id] > 0)
-                    .sort((a, b) => catalogue.unmet[b.id] - catalogue.unmet[a.id])
-                    .slice(0, 4)
-                    .map((i) => (
-                      <li key={i.id}>
-                        <Link href={`/admin?status=draft&missing=${i.id}`} className="of-row-link flex min-h-11 items-center justify-between gap-3 lg:min-h-8">
-                          <span className="of-row-title">{i.label}</span>
-                          <span className="shrink-0 text-gray-600 tabular-nums">
-                            {catalogue.unmet[i.id]} {plural(catalogue.unmet[i.id], "draft")}
+                <>
+                  <Table data-testid="latest-orders" className="hidden md:table">
+                    <caption className="sr-only">The six latest orders</caption>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Order</TableHead>
+                        <TableHead>Placed</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead num>Total</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recent.items.map((o) => (
+                        <TableRow key={o.id}>
+                          <TableCell>
+                            <Link href={`/admin/orders/${o.id}`} prefetch={false} className="font-semibold tabular-nums no-underline hover:underline">
+                              {formatOrderNumber(o.number)}
+                            </Link>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{placed(o.createdAt, now)}</TableCell>
+                          <TableCell>
+                            <span className="flex flex-wrap gap-1.5">
+                              <Status value={o.orderStatus} />
+                              {o.orderStatus === "confirmed" ? <Status value={o.fulfilmentStatus} /> : null}
+                            </span>
+                          </TableCell>
+                          <TableCell num className="font-semibold">
+                            {bdt(o.totalPaisa)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <ul className="divide-y border-t md:hidden" aria-label="The six latest orders">
+                    {recent.items.map((o) => (
+                      <li key={o.id}>
+                        <Link href={`/admin/orders/${o.id}`} prefetch={false} className="flex items-center gap-3 px-5 py-3 text-foreground no-underline active:bg-accent">
+                          <span className="min-w-0 flex-1 space-y-1">
+                            <span className="block font-semibold tabular-nums">{formatOrderNumber(o.number)}</span>
+                            <span className="flex flex-wrap gap-1.5">
+                              <Status value={o.orderStatus} />
+                              {o.orderStatus === "confirmed" ? <Status value={o.fulfilmentStatus} /> : null}
+                            </span>
+                          </span>
+                          <span className="text-right">
+                            <span className="block font-semibold tabular-nums">{bdt(o.totalPaisa)}</span>
+                            <span className="block text-xs text-muted-foreground">{placed(o.createdAt, now)}</span>
                           </span>
                         </Link>
                       </li>
                     ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-gray-700">No drafts waiting.</p>
-              )}
-            </Panel>
-          ) : null}
-
-          {d && canStock ? (
-            <Panel
-              title="Stock"
-              action={
-                <Link href="#section-stock-availability" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline lg:min-h-0">
-                  Details
-                  <ArrowRight aria-hidden="true" size={15} />
-                </Link>
-              }
-            >
-              <p className="text-sm">
-                <span className={`text-xl font-bold tabular-nums ${d.stock.zeroAvailable.count ? "text-red-800" : ""}`}>{d.stock.zeroAvailable.count}</span>{" "}
-                {plural(d.stock.zeroAvailable.count, "SKU")} out of stock
-              </p>
-              {can(principal, "stock:count") ? (
-                <Link href="/admin/stock-counts" className="of-btn of-btn-line of-btn-sm w-full">
-                  Stock counts
-                </Link>
-              ) : null}
-            </Panel>
-          ) : null}
-        </aside>
-      </div>
-
-      {d && canOrders && returnsOpen > 0 ? (
-        <Section title="Returns and inspection">
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="of-stat">
-              <dt>Return requested, parcel not received</dt>
-              <dd>{d.returns.awaitingParcel}</dd>
-            </div>
-            <div className="of-stat">
-              <dt>Received, decision pending</dt>
-              <dd>{d.returns.awaitingDecision}</dd>
-            </div>
-            <div className="of-stat">
-              <dt>Approved, refund or completion pending</dt>
-              <dd>{d.returns.approvedOpen}</dd>
-            </div>
-          </dl>
-          {(["return", "rto"] as const).map((source) => {
-            const q = d.quarantine[source];
-            return (
-              <div key={source} data-quarantine={source}>
-                <h3 className="text-sm font-medium">
-                  {source === "return" ? "Returned goods awaiting inspection" : "RTO goods awaiting inspection"}: <span className="tabular-nums">{q.units}</span> {plural(q.units, "unit")} in{" "}
-                  <span className="tabular-nums">{q.count}</span> {plural(q.count, "line")}
-                  {q.count ? <span className="font-normal text-gray-600"> (not sellable until inspected)</span> : null}
-                </h3>
-                {q.count ? (
-                  <ul className="mt-1 space-y-1 text-sm">
-                    {q.oldest.map((item) => (
-                      <li key={item.id}>
-                        <Link href={`/admin/orders/${item.orderId}`} className="underline">
-                          {formatOrderNumber(item.orderNumber)}
-                        </Link>{" "}
-                        · {item.sku} × {item.quantity} · received {formatTime(item.receivedAt)}
-                      </li>
-                    ))}
                   </ul>
-                ) : null}
-              </div>
-            );
-          })}
-        </Section>
-      ) : null}
+                </>
+              )}
+            </section>
+          ) : null}
 
-      {d && canStock ? (
-        <Section title="Stock availability">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold">
-              Out of stock: <span className="tabular-nums" data-testid="zero-available">{d.stock.zeroAvailable.count}</span> {plural(d.stock.zeroAvailable.count, "SKU")}
-            </h3>
-            <p className="text-xs text-gray-600">Active SKUs of products not archived. Available = on hand − reserved.</p>
-          </div>
-          {d.stock.zeroAvailable.count === 0 ? (
-            <p className="text-sm text-gray-700">Every active SKU has at least one unit available.</p>
-          ) : (
-            <StockTable rows={d.stock.zeroAvailable.items} caption="SKUs with no units available" />
-          )}
-          {d.stock.zeroAvailable.count > d.stock.zeroAvailable.items.length ? (
-            <p className="text-xs text-gray-600">
-              Showing {d.stock.zeroAvailable.items.length} of {d.stock.zeroAvailable.count}. Use an export for the full list.
-            </p>
-          ) : null}
-          <form method="get" action="/admin/dashboard" className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-gray-200 pt-4">
-            {/* One tap for the usual views; any other number in the field. A view only: the system sets no low-stock level. */}
-            <nav aria-label="Low stock views">
-              <p className="pb-1.5 text-sm font-semibold">Low stock</p>
-              <ul className="flex flex-wrap gap-2">
-                {[3, 5, 10].map((n) => (
-                  <li key={n}>
-                    <Link href={`/admin/dashboard?low=${n}#section-stock-availability`} aria-current={d.stock.low?.threshold === n ? "page" : undefined} className="of-chip">
-                      At most {n} available
-                    </Link>
-                  </li>
+          {d && canStock ? <StockSection d={d} rawLow={rawLow} lowError={lowError} /> : null}
+
+          {d && canOrders && returnsOpen > 0 ? (
+            <section aria-labelledby="returns-heading" className="space-y-4 px-5 py-5 lg:px-6">
+              <h2 id="returns-heading" className="scroll-mt-20 text-[0.9375rem] font-semibold">
+                Returns and inspection
+              </h2>
+              <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3">
+                {(
+                  [
+                    ["Return requested, parcel not received", d.returns.awaitingParcel],
+                    ["Received, decision pending", d.returns.awaitingDecision],
+                    ["Approved, refund or completion pending", d.returns.approvedOpen],
+                  ] as const
+                ).map(([term, n]) => (
+                  <div key={term} className="bg-card px-4 py-3">
+                    <dt className="text-xs text-muted-foreground">{term}</dt>
+                    <dd className="text-xl font-semibold tabular-nums">{n}</dd>
+                  </div>
                 ))}
-              </ul>
-            </nav>
-            <div>
-              <label htmlFor="low" className="block pb-1.5 text-sm font-semibold">
-                Other number
-              </label>
-              <div className="flex gap-2">
-                <input id="low" name="low" inputMode="numeric" defaultValue={rawLow ?? ""} className="of-input w-24" aria-describedby="low-hint" />
-                <button type="submit" className="of-btn of-btn-line of-btn-sm">
-                  Show
-                </button>
-              </div>
-            </div>
-            <p id="low-hint" className="w-full text-xs text-gray-600">
-              For this view only; the system sets no low-stock level.
-            </p>
-          </form>
-          {lowError ? (
-            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-              {lowError}
-            </p>
-          ) : d.stock.low ? (
-            <>
-              <h3 className="text-sm font-semibold">
-                At most {d.stock.low.threshold} available: <span className="tabular-nums">{d.stock.low.count}</span>
-              </h3>
-              {d.stock.low.count === 0 ? <p className="text-sm text-gray-700">No SKU matches.</p> : <StockTable rows={d.stock.low.items} caption={`SKUs with at most ${d.stock.low.threshold} available`} />}
-            </>
+              </dl>
+              {(["return", "rto"] as const).map((source) => {
+                const q = d.quarantine[source];
+                return (
+                  <div key={source} data-quarantine={source}>
+                    <h3 className="text-sm font-semibold">
+                      {source === "return" ? "Returned goods awaiting inspection" : "RTO goods awaiting inspection"}: <span className="tabular-nums">{q.units}</span> {plural(q.units, "unit")} in{" "}
+                      <span className="tabular-nums">{q.count}</span> {plural(q.count, "line")}
+                      {q.count ? <span className="font-normal text-muted-foreground"> (not sellable until inspected)</span> : null}
+                    </h3>
+                    {q.count ? (
+                      <ul className="mt-1 space-y-1 text-sm">
+                        {q.oldest.map((item) => (
+                          <li key={item.id}>
+                            <Link href={`/admin/orders/${item.orderId}`} className="font-semibold underline">
+                              {formatOrderNumber(item.orderNumber)}
+                            </Link>{" "}
+                            <span className="text-muted-foreground">
+                              {item.sku} × {item.quantity}, received {formatTime(item.receivedAt)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </section>
           ) : null}
-        </Section>
-      ) : null}
+        </div>
+
+        {/* Money not yet received and the catalogue: one surface in the side column. */}
+        {out || catalogue ? (
+          <div className="divide-y overflow-hidden rounded-xl border bg-card shadow-panel xl:col-start-2 xl:row-start-2">
+            {out ? (
+              <section aria-labelledby="outstanding-heading" className="space-y-3 px-5 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 id="outstanding-heading" className="text-[0.9375rem] font-semibold">
+                      Money not yet with you
+                    </h2>
+                    <p className="text-[0.8125rem] text-muted-foreground">As of now, whatever the period.</p>
+                  </div>
+                  <Badge tone={out.reconciled ? "success" : "danger"} dot data-testid="dashboard-reconciled">
+                    {out.reconciled ? "Records agree" : "Check records"}
+                  </Badge>
+                </div>
+                <dl className="divide-y text-sm" data-testid="money-outstanding">
+                  {(
+                    [
+                      ["Held by couriers", out.heldByCourier, "Collected, not yet settled to you or recorded as a fee."],
+                      ["COD to collect", out.awaitingCollection, "Dispatched or delivered, not yet collected."],
+                      ["Expected COD, not dispatched", out.verifiedNotDispatched, "Confirmed orders still with you."],
+                      ["Advance refunds due", out.advanceRefundDue, "Verified advance money on cancelled or returned orders."],
+                    ] as const
+                  ).map(([term, b, note]) => (
+                    <div key={term} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <dt className="min-w-0">
+                        <span className="font-medium">{term}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {note} {b.count ? `${b.count} ${plural(b.count, "order")}.` : ""}
+                        </span>
+                      </dt>
+                      <dd className="font-semibold whitespace-nowrap tabular-nums">{bdt(b.amountPaisa)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <Button asChild variant="outline" size="sm" className="w-full">
+                  <Link href="/admin/reports?tab=cod">COD reconciliation</Link>
+                </Button>
+              </section>
+            ) : null}
+
+            {catalogue ? (
+              <section aria-labelledby="catalogue-heading" className="space-y-3 px-5 py-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 id="catalogue-heading" className="text-[0.9375rem] font-semibold">
+                    Catalogue
+                  </h2>
+                  <Button asChild variant="ghost" size="sm" className="-mr-2">
+                    <Link href="/admin/catalogue-preparation">
+                      Checklist
+                      <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </div>
+                <p className="text-sm" data-testid="catalogue-summary">
+                  <span className="font-semibold tabular-nums">{catalogue.published}</span> published, <span className="font-semibold tabular-nums">{catalogue.drafts}</span>{" "}
+                  {plural(catalogue.drafts, "draft")}
+                </p>
+                {catalogue.drafts ? (
+                  <div>
+                    <p className="pb-1 text-xs font-semibold text-muted-foreground">Drafts still missing</p>
+                    <ul className="divide-y text-sm">
+                      {READINESS_ITEMS.filter((i) => catalogue.unmet[i.id] > 0)
+                        .sort((a, b) => catalogue.unmet[b.id] - catalogue.unmet[a.id])
+                        .slice(0, 4)
+                        .map((i) => (
+                          <li key={i.id}>
+                            <Link href={`/admin?status=draft&missing=${i.id}`} className="flex min-h-11 items-center justify-between gap-3 py-1.5 text-foreground no-underline hover:underline lg:min-h-9">
+                              <span className="min-w-0">{i.label}</span>
+                              <span className="shrink-0 font-semibold tabular-nums">{catalogue.unmet[i.id]}</span>
+                            </Link>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No drafts waiting.</p>
+                )}
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </div>
+  );
+}
+
+/** A subordinate figure in the period band: one ruled line, its name and meaning left, the amount right. */
+function LedgerLine({ term, value, note, testId, last = false }: { term: string; value: string; note: string; testId: string; last?: boolean }) {
+  return (
+    <div className={cn("flex items-start justify-between gap-3 border-t py-2.5 text-sm max-2xl:sm:border-b", last && "border-b")}>
+      <dt className="min-w-0">
+        <span className="font-medium">{term}</span>
+        <span className="block text-xs text-muted-foreground">{note}</span>
+      </dt>
+      <dd className="font-semibold whitespace-nowrap tabular-nums" data-testid={testId}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * One thing that needs attention, as a ruled line led by what is due: the count and what it is, the oldest orders with
+ * their deadlines, why it matters, and where to act. Problems are marked "Act now"; the rest "Waiting".
+ */
+function AttentionRow({ a }: { a: Attention }) {
+  return (
+    <li className="px-5 py-4" data-queue={a.queue}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm leading-snug font-semibold">
+          <span className="tabular-nums" data-testid={a.queue ? `count-${a.queue}` : undefined}>
+            {a.count}
+          </span>{" "}
+          {a.title}
+        </p>
+        <Badge tone={a.tone === "bad" ? "danger" : "warning"} className="mt-px">
+          {a.tone === "bad" ? "Act now" : "Waiting"}
+        </Badge>
+      </div>
+      {a.orders}
+      <p className="mt-1.5 text-[0.8125rem] leading-snug text-muted-foreground">{a.why}</p>
+      <Button asChild size="sm" variant={a.tone === "bad" ? "default" : "outline"} className="mt-3">
+        <Link href={a.href}>
+          {a.action}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
+    </li>
+  );
+}
+
+/**
+ * The order tape: today's orders measured stage by stage, read left to right. Each stage's length grows with its orders
+ * and carries one amber mark per order, so the tape itself is the count; an empty stage keeps a hairline. Each stage with
+ * orders opens its list.
+ */
+function OrderTape({ pipeline }: { pipeline: Queue[] }) {
+  const total = pipeline.reduce((n, q) => n + q.count, 0);
+  const columns = pipeline.map((q) => `minmax(8.5rem, ${q.count + 1}fr)`).join(" ");
+  return (
+    <section aria-labelledby="flow-heading" className="rounded-xl border bg-card px-5 pt-4 pb-5 shadow-panel lg:px-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="flow-heading" className="text-[0.9375rem] font-semibold">
+          Orders in progress <span className="font-normal text-muted-foreground tabular-nums">· {total}</span>
+        </h2>
+        <span className="flex items-center gap-3">
+          <span className="hidden text-xs text-muted-foreground sm:inline">One mark per order</span>
+          <Button asChild variant="ghost" size="sm" className="-mr-2">
+            <Link href="/admin/print/picking">
+              <Printer aria-hidden="true" />
+              Picking list
+            </Link>
+          </Button>
+        </span>
+      </div>
+      <ol className="mt-3 grid grid-cols-2 gap-x-1 gap-y-5 sm:grid-cols-3 lg:[grid-template-columns:var(--cols)] lg:gap-y-0" style={{ "--cols": columns } as React.CSSProperties} aria-label="Queues in progress">
+        {pipeline.map((q) => {
+          const body = (
+            <>
+              <span className={cn("block text-[1.75rem] leading-none font-semibold tracking-[-0.02em] tabular-nums", !q.count && "text-[#b3a99e]")} data-testid={`count-${q.queue}`}>
+                {q.count}
+              </span>
+              <span className="mt-1.5 flex items-center gap-1 text-sm font-semibold">
+                {TITLES[q.queue]}
+                {q.count ? <ArrowRight aria-hidden="true" className="size-3.5 opacity-60 transition-transform duration-150 group-hover:translate-x-0.5" /> : null}
+              </span>
+              <span className="mt-0.5 block min-h-8 text-xs leading-snug text-muted-foreground">{q.label}</span>
+              {q.count ? (
+                <span aria-hidden="true" className="ad-scale mt-3 block h-3 rounded-[2px] bg-tape" style={{ "--n": q.count } as React.CSSProperties} />
+              ) : (
+                <span aria-hidden="true" className="mt-[1.0625rem] block h-px bg-border" />
+              )}
+            </>
+          );
+          return (
+            <li key={q.queue} data-queue={q.queue} data-empty={q.count === 0 ? "true" : undefined}>
+              {q.count ? (
+                <Link href={`/admin/orders?queue=${q.queue}`} className="group block rounded-md pr-3 text-foreground no-underline transition-opacity duration-150 hover:opacity-80">
+                  {body}
+                </Link>
+              ) : (
+                <span className="block pr-3">{body}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** Out-of-stock SKUs and an Owner-chosen low-stock view (a view only: the system sets no low-stock level). */
+function StockSection({ d, rawLow, lowError }: { d: Dashboard; rawLow: string | undefined; lowError: string | undefined }) {
+  const zero = d.stock.zeroAvailable;
+  return (
+    <section aria-labelledby="stock-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-4 pb-2 lg:px-6">
+        <div>
+          <h2 id="stock-heading" className="scroll-mt-20 text-[0.9375rem] font-semibold">
+            Stock availability
+          </h2>
+          <p className="text-[0.8125rem] text-muted-foreground">Active SKUs of products not archived. Available = on hand − reserved.</p>
+        </div>
+        <p className="text-sm">
+          <span className={cn("font-semibold tabular-nums", zero.count ? "text-destructive" : "")} data-testid="zero-available">
+            {zero.count}
+          </span>{" "}
+          {plural(zero.count, "SKU")} out of stock
+        </p>
+      </div>
+      {zero.count === 0 ? (
+        <p className="px-5 pb-4 text-sm text-muted-foreground lg:px-6">Every active SKU has at least one unit available.</p>
+      ) : (
+        <StockTable rows={zero.items} caption="SKUs with no units available" />
+      )}
+      {zero.count > zero.items.length ? (
+        <p className="px-5 pt-2 text-xs text-muted-foreground lg:px-6">
+          Showing {zero.items.length} of {zero.count}. Use an export for the full list.
+        </p>
+      ) : null}
+      <form method="get" action="/admin/dashboard" className="flex flex-wrap items-end gap-x-4 gap-y-3 border-t px-5 py-4 lg:px-6">
+        {/* One tap for the usual views; any other number in the field. A view only: the system sets no low-stock level. */}
+        <nav aria-label="Low stock views">
+          <p className="pb-1.5 text-sm font-semibold">Low stock</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {[3, 5, 10].map((n) => (
+              <li key={n}>
+                <Link
+                  href={`/admin/dashboard?low=${n}#stock-heading`}
+                  aria-current={d.stock.low?.threshold === n ? "page" : undefined}
+                  className="ad-press inline-flex h-11 items-center rounded-lg border border-[#d6d0c6] bg-card px-3 text-[0.8125rem] font-semibold text-foreground no-underline hover:border-input aria-[current=page]:border-primary aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground lg:h-8"
+                >
+                  At most {n} available
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="space-y-1.5">
+          <Label htmlFor="low" className="block">
+            Other number
+          </Label>
+          <div className="flex gap-2">
+            <Input id="low" name="low" inputMode="numeric" defaultValue={rawLow ?? ""} className="w-24" aria-describedby="low-hint" />
+            <Button type="submit" variant="outline">
+              Show
+            </Button>
+          </div>
+        </div>
+        <p id="low-hint" className="w-full text-xs text-muted-foreground">
+          For this view only; the system sets no low-stock level.
+        </p>
+      </form>
+      {lowError ? (
+        <p role="alert" className="mx-5 mb-5 rounded-lg bg-destructive-soft px-4 py-3 text-sm font-semibold text-destructive lg:mx-6">
+          {lowError}
+        </p>
+      ) : d.stock.low ? (
+        <div className="border-t pt-4">
+          <h3 className="px-5 pb-2 text-sm font-semibold lg:px-6">
+            At most {d.stock.low.threshold} available: <span className="tabular-nums">{d.stock.low.count}</span>
+          </h3>
+          {d.stock.low.count === 0 ? <p className="px-5 pb-5 text-sm text-muted-foreground lg:px-6">No SKU matches.</p> : <StockTable rows={d.stock.low.items} caption={`SKUs with at most ${d.stock.low.threshold} available`} />}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Stock rows with the product and its variant first and the SKU second: a table from tablet width, plain rows on a phone. */
+function StockTable({ rows, caption }: { rows: StockRow[]; caption: string }) {
+  return (
+    <>
+      <ul aria-label={caption} className="divide-y border-t md:hidden">
+        {rows.map((r) => (
+          <li key={r.variantId}>
+            <Link href={`/admin/skus/${encodeURIComponent(r.sku)}`} className="block space-y-1 px-5 py-3 text-foreground no-underline active:bg-accent">
+              <span className="block font-semibold break-words" lang={r.nameEn ? undefined : "bn"}>
+                {productName(r)}
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                {variantText(r)} · SKU {r.sku}
+              </span>
+              <span className="flex gap-4 text-sm tabular-nums">
+                <span>
+                  On hand <strong>{r.onHand}</strong>
+                </span>
+                <span>
+                  Reserved <strong>{r.reserved}</strong>
+                </span>
+                <span>
+                  Available <strong>{r.available}</strong>
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Table className="hidden border-t md:table">
+        <caption className="sr-only">{caption}</caption>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Product</TableHead>
+            <TableHead>Variant</TableHead>
+            <TableHead num>On hand</TableHead>
+            <TableHead num>Reserved</TableHead>
+            <TableHead num>Available</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.variantId}>
+              <TableCell className="font-medium" lang={r.nameEn ? undefined : "bn"}>
+                {productName(r)}
+              </TableCell>
+              <TableCell>
+                <Link href={`/admin/skus/${encodeURIComponent(r.sku)}`} className="block text-foreground no-underline hover:underline">
+                  <span className="block">{variantText(r)}</span>
+                  <span className="block text-xs text-muted-foreground">SKU {r.sku}</span>
+                </Link>
+              </TableCell>
+              <TableCell num>{r.onHand}</TableCell>
+              <TableCell num>{r.reserved}</TableCell>
+              <TableCell num className={cn("font-semibold", r.available === 0 && "text-destructive")}>
+                {r.available}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </>
   );
 }

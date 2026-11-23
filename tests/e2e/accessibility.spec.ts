@@ -34,8 +34,9 @@ test("sign in and create a product with the keyboard only", async ({ page }) => 
   // The name comes first; the web address is made from it.
   await page.getByLabel("Name (English)").focus();
   await page.keyboard.type("Keyboard Romper");
+  // Each field's English and Bangla sit side by side: Tab goes to the Bangla name next.
   await page.keyboard.press("Tab");
-  await expect(page.getByLabel("Description (English)")).toBeFocused();
+  await expect(page.getByLabel("Name (Bangla)")).toBeFocused();
   await page.getByLabel("Name (English)").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toHaveText("Draft product created.");
@@ -95,7 +96,7 @@ test("pages have one main landmark, a level-1 heading, labelled fields and Bangl
     });
     expect(duplicates).toEqual([]);
   }
-  await page.getByRole("tab", { name: "Bangla" }).click();
+  // English and Bangla side by side: the Bangla fields are marked as Bangla.
   await expect(page.getByLabel("Name (Bangla)")).toHaveAttribute("lang", "bn");
   await expect(page.getByLabel("Description (Bangla)")).toHaveAttribute("lang", "bn");
 });

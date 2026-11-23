@@ -2052,3 +2052,385 @@
     }
   }
 }
+
+/* =====================================================================================================================
+   BabySunRay Admin, the measured workroom (docs/design/admin-design-system.md). Scoped to `.ad`, the Admin root, so the
+   storefront and the tracking page are untouched. shadcn/ui components (src/components/ui) read these semantic tokens.
+   Cocoa rail, crisp white work surfaces on a pale stone ground, cocoa for the one primary action, amber ("the tape") for
+   progress, selection and focus; the growth-chart tints only as data. Contrast on white: foreground 16:1, muted text 6.1:1,
+   input outline 3.1:1, focus ring 5.2:1, tape-strong marks 3.6:1. Amber is never small text on white.
+   ===================================================================================================================== */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-tape: var(--tape);
+  --color-tape-strong: var(--tape-strong);
+  --color-tape-soft: var(--tape-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+@theme {
+  --shadow-panel: 0 1px 2px 0 rgb(31 26 23 / 0.05);
+  --shadow-raised: 0 1px 2px 0 rgb(31 26 23 / 0.06), 0 4px 12px -4px rgb(31 26 23 / 0.08);
+  --shadow-pop: 0 12px 32px -8px rgb(31 26 23 / 0.22), 0 2px 6px -2px rgb(31 26 23 / 0.1);
+  --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  .ad {
+    --background: #f4f3f0;
+    --foreground: #1f1a17;
+    --card: #ffffff;
+    --card-foreground: #1f1a17;
+    --popover: #ffffff;
+    --popover-foreground: #1f1a17;
+    --primary: #2a211c;
+    --primary-foreground: #ffffff;
+    --secondary: #efece7;
+    --secondary-foreground: #2a211c;
+    --muted: #f2f0ec;
+    --muted-foreground: #635950;
+    --accent: #f3efe9;
+    --accent-foreground: #1f1a17;
+    --destructive: #a63a2b;
+    --destructive-soft: #fbe9e5;
+    --border: #e4e0d9;
+    --input: #9c9084;
+    --ring: #9a5f2b;
+    --tape: #c28b56;
+    --tape-strong: #a8723f;
+    --tape-soft: #f6e7d2;
+    --success: #2f6b4f;
+    --success-soft: #e3f0e8;
+    --warning: #7a5200;
+    --warning-soft: #fbf0d6;
+    --info: #2e5a73;
+    --info-soft: #e1ecf2;
+    --chart-1: #43362e;
+    --chart-2: #a8723f;
+    --chart-3: #5e7f6a;
+    --chart-4: #4f7891;
+    --sidebar: #2a211c;
+    --sidebar-foreground: #f1e9de;
+    --sidebar-muted: #b8a898;
+    --sidebar-accent: #3b3029;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgb(255 255 255 / 0.08);
+    --sidebar-ring: #e8b67c;
+    font-family: var(--font-fl-text), var(--font-fl-bn-text), "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: #c9c1b6 transparent;
+  }
+  .ad :lang(bn) {
+    font-family: var(--font-fl-bn-text), var(--font-fl-text), "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
+  }
+  .ad *,
+  .ad ::before,
+  .ad ::after {
+    border-color: var(--border);
+  }
+  .ad ::selection {
+    background: var(--tape-soft);
+  }
+  .ad :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .ad a {
+    text-underline-offset: 3px;
+    text-decoration-color: var(--tape);
+  }
+  .ad input[type="checkbox"],
+  .ad input[type="radio"] {
+    accent-color: var(--primary);
+  }
+}
+
+/* Overlays (Radix data-state). Popovers grow from their trigger; dialogs stay centred; sheets slide from their edge. Exits
+   are shorter than entrances. Keyboard-opened, frequent surfaces (the command palette) do not animate. */
+@keyframes ad-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes ad-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes ad-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ad-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ad-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes ad-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes ad-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes ad-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ad-from-bottom {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ad-to-bottom {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes ad-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@layer components {
+  .ad-pop {
+    transform-origin: var(--radix-popper-transform-origin, center);
+  }
+  .ad-pop[data-state="open"],
+  .ad-pop[data-state="delayed-open"],
+  .ad-pop[data-state="instant-open"] {
+    animation: ad-pop-in 150ms var(--ease-snappy);
+  }
+  .ad-pop[data-state="closed"] {
+    animation: ad-pop-out 100ms ease-out forwards;
+  }
+  .ad-pop[data-state="instant-open"] {
+    animation-duration: 0ms;
+  }
+  .ad-overlay[data-state="open"] {
+    animation: ad-fade-in 200ms ease-out;
+  }
+  .ad-overlay[data-state="closed"] {
+    animation: ad-fade-out 150ms ease-out forwards;
+  }
+  .ad-dialog[data-state="open"] {
+    animation: ad-pop-in 180ms var(--ease-snappy);
+  }
+  .ad-dialog[data-state="closed"] {
+    animation: ad-fade-out 120ms ease-out forwards;
+  }
+  .ad-sheet[data-side="left"][data-state="open"] {
+    animation: ad-from-left 280ms var(--ease-drawer);
+  }
+  .ad-sheet[data-side="left"][data-state="closed"] {
+    animation: ad-to-left 200ms var(--ease-drawer) forwards;
+  }
+  .ad-sheet[data-side="right"][data-state="open"] {
+    animation: ad-from-right 300ms var(--ease-drawer);
+  }
+  .ad-sheet[data-side="right"][data-state="closed"] {
+    animation: ad-to-right 200ms var(--ease-drawer) forwards;
+  }
+  .ad-sheet[data-side="bottom"][data-state="open"] {
+    animation: ad-from-bottom 300ms var(--ease-drawer);
+  }
+  .ad-sheet[data-side="bottom"][data-state="closed"] {
+    animation: ad-to-bottom 200ms var(--ease-drawer) forwards;
+  }
+  .ad-skeleton {
+    background: linear-gradient(90deg, var(--muted) 0%, #e9e5df 50%, var(--muted) 100%) 0 0 / 200% 100%;
+    animation: ad-shimmer 1.4s linear infinite;
+  }
+  /* The tape's divisions: one per counted thing (--n parts), drawn as gaps in the card colour over a fill. */
+  .ad-scale {
+    background-image: linear-gradient(to right, transparent calc(100% - 2px), var(--scale-gap, var(--card)) calc(100% - 2px));
+    background-size: calc(100% / var(--n, 1)) 100%;
+  }
+  /* Pressable controls answer a press. */
+  .ad-press {
+    transition:
+      transform 140ms var(--ease-snappy),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease;
+  }
+  .ad-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-pop[data-state="open"],
+  .ad-dialog[data-state="open"],
+  .ad-sheet[data-state="open"] {
+    animation: ad-fade-in 120ms ease-out;
+  }
+  .ad-pop[data-state="closed"],
+  .ad-dialog[data-state="closed"],
+  .ad-sheet[data-state="closed"] {
+    animation: ad-fade-out 100ms ease-out forwards;
+  }
+  .ad-skeleton {
+    animation: none;
+  }
+  .ad-press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Pages not yet rebuilt keep their First Light components (`.of`), drawn here in the new Admin palette: white panels on the
+   stone ground, cocoa primary buttons, 8 px controls. Remove page by page as each page moves to src/components/ui. */
+.ad .of {
+  --color-white: #ffffff;
+  --color-of-canvas: transparent;
+  --color-gray-50: #f7f6f3;
+  --color-gray-100: #f0eeea;
+  --color-gray-200: #e4e0d9;
+  --color-gray-300: #d9d3ca;
+  --color-gray-400: #9c9084;
+  --color-gray-500: #7d7268;
+  --color-gray-600: #635950;
+  --color-gray-700: #4e453e;
+  --color-gray-800: #3a322c;
+  --color-gray-900: #1f1a17;
+  background: transparent;
+}
+@layer components {
+  .ad .of .of-card {
+    border-radius: 0.75rem;
+    border-color: var(--border);
+    background: var(--card);
+    box-shadow: var(--shadow-panel);
+  }
+  .ad .of .of-btn {
+    border-radius: 0.5rem;
+    padding: 0 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  @media (min-width: 64rem) {
+    .ad .of .of-btn:not(.of-btn-sm) {
+      min-height: 2.5rem;
+    }
+  }
+  .ad .of .of-btn-primary {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ad .of .of-btn-primary:hover {
+    background: #43362e;
+  }
+  .ad .of .of-btn-line {
+    background: var(--card);
+    box-shadow:
+      inset 0 0 0 1px #d6d0c6,
+      var(--shadow-panel);
+  }
+  .ad .of .of-btn-line:hover {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--input);
+  }
+  .ad .of .of-input {
+    border-width: 1px;
+    border-color: var(--input);
+    border-radius: 0.5rem;
+  }
+  .ad .of .of-input:focus {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px rgb(194 139 86 / 0.25);
+  }
+  .ad .of .of-chip {
+    border-radius: 0.5rem;
+  }
+  .ad .of .of-chip[aria-current="page"] {
+    background: var(--primary);
+  }
+}
+
+/* The phone's bottom bar (shell.tsx): icon and word together, the current item marked by the tape's amber tick. */
+.ad {
+  --ad-bar-h: 4.25rem;
+}
+@layer components {
+  .ad .ad-tab {
+    position: relative;
+    display: flex;
+    height: 100%;
+    width: 100%;
+    cursor: pointer;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+  .ad .ad-tab svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    stroke-width: 1.75;
+  }
+  .ad .ad-tab[aria-current="page"] {
+    color: var(--foreground);
+  }
+  .ad .ad-tab[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    height: 3px;
+    width: 1.75rem;
+    border-radius: 0 0 3px 3px;
+    background: var(--tape);
+  }
+}

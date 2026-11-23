@@ -71,7 +71,7 @@ export async function createVariantAction(_: FormState, form: FormData): Promise
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=variant`);
+  redirect(`/admin/products/${productId}/variants?done=variant`);
 }
 
 // Edits send every field of the form: an emptied field clears that value. `version` is the version the form
@@ -119,7 +119,7 @@ export async function updateVariantAction(_: FormState, form: FormData): Promise
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=variant-updated`);
+  redirect(`/admin/products/${productId}/variants?done=variant-updated`);
 }
 
 export async function archiveProductAction(_: FormState, form: FormData): Promise<FormState> {
@@ -142,7 +142,7 @@ export async function deactivateVariantAction(_: FormState, form: FormData): Pro
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=deactivated`);
+  redirect(`/admin/products/${productId}/variants?done=deactivated`);
 }
 
 export async function receiveStockAction(_: FormState, form: FormData): Promise<FormState> {
@@ -195,7 +195,7 @@ export async function reviewProductAction(_: FormState, form: FormData): Promise
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=reviewed`);
+  redirect(`/admin/products/${productId}/publish?done=reviewed`);
 }
 
 /** Publishes the product exactly as the page showed it (its content digest), under the rule that applies here (publication.ts). */
@@ -207,7 +207,7 @@ export async function publishProductAction(_: FormState, form: FormData): Promis
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=published`);
+  redirect(`/admin/products/${productId}/publish?done=published`);
 }
 
 /** Takes a published product off the shop at once (back to draft); its CDN photo copies are removed after the commit. */
@@ -219,5 +219,5 @@ export async function withdrawProductAction(_: FormState, form: FormData): Promi
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=withdrawn`);
+  redirect(`/admin/products/${productId}/publish?done=withdrawn`);
 }

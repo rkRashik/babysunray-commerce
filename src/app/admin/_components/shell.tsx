@@ -1,7 +1,7 @@
+import { randomUUID } from "node:crypto";
 import {
   ArrowUpRight,
   BarChart3,
-  ChevronDown,
   ClipboardCheck,
   ClipboardList,
   Eye,
@@ -24,25 +24,31 @@ import {
   Truck,
   Upload,
 } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { BrandMark } from "@/app/_design/brand";
 import { flFontVariables } from "@/app/_design/fonts";
 import { currentStoreIdentity } from "@/app/_design/identity";
+import { Breadcrumbs, type Crumb } from "@/components/ui/breadcrumb";
+import { AdminRoot } from "@/components/ui/portal";
+import { Sidebar, SIDEBAR_COOKIE, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SavedNotice, Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { DEFAULT_STORE_NAME } from "@/config/installation";
+import { getDb } from "@/db/client";
+import { cn } from "@/lib/utils";
 import { type Permission, ROLE_INFO, roleHasPermission } from "@/modules/auth/permissions";
+import { userDisplayName } from "@/modules/auth/staff";
 import { currentPrincipal } from "../_lib/session";
 import { stagingDatabase } from "../_lib/staging";
-import { SignOutButton } from "./auth-forms";
-import { Toast } from "./toast";
-import { AdminMenu } from "./admin-menu";
+import { CommandMenu, MobileMenuButton, NavGroup, UserMenu } from "./shell-client";
 
-type Crumb = { href: string; label: string; lang?: string };
 type Current = "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
 
 // Admin's navigation, grouped by the work it serves, the daily pages first. Every Admin screen is reachable from here.
-// Groups used now and then (`fold`) are folded in the desktop sidebar unless the current page is in them, so the daily
-// groups fit a laptop screen without scrolling; the phone's Menu always lists every page. Each link names the permission
-// its page checks, and the signed-in role sees only the pages it may open (the pages and actions check again themselves).
+// Groups used now and then (`fold`) fold in the desktop sidebar unless the current page is in them, so the daily groups fit
+// a laptop screen without scrolling; the phone's Menu always lists every page. Each link names the permission its page
+// checks, and the signed-in role sees only the pages it may open (the pages and actions check again themselves).
 type NavItem = { key: Current; href: string; label: string; icon: LucideIcon; permission: Permission | null };
 const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
   {
@@ -98,15 +104,31 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
   },
 ];
 
-/** The First Light surface of Admin: its fonts and its remapped palette (globals.css, `.of`). */
+/** The First Light surface of Admin pages outside the shell (sign-in, set-up, print): its fonts and remapped palette. */
 export const adminSurface = `of ${flFontVariables}`;
 
 // The three pages the Owner uses all day, always one tap away on a phone (bottom bar); everything else is in its "Menu".
 const QUICK: Current[] = ["dashboard", "orders", "products"];
 
-// Admin layout (First Light, the professional side of the system): a cocoa sidebar on a desktop; on a phone a
-// slim top bar, and a bottom bar (Dashboard, Orders, Products, Menu) under the thumb. The Menu lists every page, grouped,
-// in large rows with their icons.
+/** A page's title, its one-line purpose and its main actions (rebuilt pages may place their own instead). */
+export function PageHeader({ title, titleLang, description, actions, className }: { title: string; titleLang?: string; description?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
+      <div className="min-w-0 space-y-1">
+        <h1 lang={titleLang} className="text-2xl leading-tight font-semibold tracking-[-0.02em] text-balance break-words lg:text-[1.75rem]">
+          {title}
+        </h1>
+        {description ? <p className="max-w-[72ch] text-[0.9375rem] break-words text-muted-foreground">{description}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+// The Admin application frame: a cocoa navigation column (icons only when collapsed) beside a stone work area with a sticky
+// top bar (where you are, search, the shop preview, your account). On a phone: a slim top bar, a bottom bar with the daily
+// pages, and every page in the Menu sheet. `design="legacy"` keeps a page that has not been rebuilt in its First Light
+// components (`.of`), drawn in the new palette; rebuilt pages use src/components/ui and the full width.
 export async function AdminShell({
   title,
   titleLang,
@@ -117,181 +139,183 @@ export async function AdminShell({
   actions,
   description,
   wide = false,
+  design = "legacy",
+  header = true,
 }: {
   title: string;
   /** One line under the title: what the page is for, when that is not obvious from its name. */
   description?: React.ReactNode;
-  /** A wider page for data tables (Orders, Products, Reports). */
+  /** A wider page for data tables (Orders, Products, Reports); rebuilt pages are always full width. */
   wide?: boolean;
   /** "bn" when the title is a Bangla product name. */
   titleLang?: string;
   children: React.ReactNode;
   notice?: string;
-  /** Where this page sits, from Products down; the page itself is the title. */
+  /** Where this page sits; the page itself is the title. */
   breadcrumbs?: Crumb[];
   current?: Current;
   /** Buttons or links beside the title (the page's main actions). */
   actions?: React.ReactNode;
+  design?: "legacy" | "new";
+  /** False when the page draws its own header (the product workspace). */
+  header?: boolean;
 }) {
-  const [identity, staging, principal] = await Promise.all([currentStoreIdentity(), stagingDatabase(), currentPrincipal().catch(() => null)]);
+  const [identity, staging, principal, cookieStore] = await Promise.all([currentStoreIdentity(), stagingDatabase(), currentPrincipal().catch(() => null), cookies()]);
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => principal && (i.permission === null || roleHasPermission(principal.role, i.permission))) })).filter((g) => g.items.length > 0);
   const preview = Boolean(principal && roleHasPermission(principal.role, "storefront:preview"));
   const quick = nav.flatMap((g) => g.items).filter((i) => QUICK.includes(i.key)).sort((a, b) => QUICK.indexOf(a.key) - QUICK.indexOf(b.key));
+  const userName = principal ? ((await userDisplayName(getDb(), principal.userId).catch(() => null)) ?? "Signed in") : "";
+  const roleLabel = principal ? ROLE_INFO[principal.role].label : "";
   // The installation's own name (Store settings, else STORE_NAME). Only a store with no name at all shows a neutral
   // placeholder and a link to set it, never a made-up brand.
   const named = identity.storeName !== DEFAULT_STORE_NAME;
   const storeName = named ? identity.storeName : "Your store";
+  const legacy = design === "legacy";
+  const pageHeader = header ? <PageHeader title={title} titleLang={titleLang} description={description} actions={actions} /> : null;
+
   return (
-    <div className={`${adminSurface} min-h-screen lg:flex`}>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow-lg"
-      >
-        Skip to content
-      </a>
-      {/* The dark column runs the page's full height; inside it the name and menu stay in view (sticky, one screen tall) and
-          the menu scrolls on its own when open groups make it taller than the screen. */}
-      <aside className="z-30 bg-of-night text-[#eadfcf] lg:w-64 lg:shrink-0">
-        <div className="lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
-        <div className="flex items-center gap-3 px-4 py-3 lg:px-5 lg:pt-6 lg:pb-5">
-          <span className="inline-flex shrink-0 items-center justify-center rounded-xl bg-sf-paper p-1">
-            <BrandMark name={storeName} size={34} />
-          </span>
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-bold text-white">{storeName}</p>
-            {named || !principal || !roleHasPermission(principal.role, "settings:write") ? (
-              <p className="text-[0.8125rem] text-[#bfae9b]" data-testid="admin-role">
-                {principal && principal.role !== "owner" ? ROLE_INFO[principal.role].label : "Admin"}
-              </p>
-            ) : (
-              <Link href="/admin/settings/store" className="text-[0.8125rem] whitespace-nowrap text-[#e3c77e] underline underline-offset-2">
-                Set store name
-              </Link>
-            )}
-          </div>
-          <SignOutButton dark />
-        </div>
-        <nav aria-label="Admin" className="of-scroll hidden lg:block lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-3 lg:pb-5">
-          <ul className="space-y-4">
-            {nav.map(({ group, fold, items }) => {
-              const links = (
-                <ul className="space-y-0.5">
-                  {items.map(({ key, href, label, icon: Icon }) => (
-                    <li key={key}>
-                      <Link href={href} aria-current={current === key ? "page" : undefined} className="of-nav-link">
-                        <Icon aria-hidden="true" size={18} strokeWidth={1.75} className="shrink-0" />
-                        {label}
-                      </Link>
-                    </li>
+    <AdminRoot className={flFontVariables}>
+      <TooltipProvider>
+        <SidebarProvider defaultExpanded={cookieStore.get(SIDEBAR_COOKIE)?.value !== "collapsed"}>
+          {/* Notices first in the page's reading order (they are announced when they appear; visually a fixed overlay). */}
+          <Toaster />
+          {notice ? <SavedNotice message={notice} id={randomUUID()} /> : null}
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-lg focus:bg-card focus:px-4 focus:py-2 focus:font-semibold focus:shadow-pop"
+          >
+            Skip to content
+          </a>
+          <Sidebar title="All pages" description="Every Admin page you can open, grouped by the work it serves.">
+            <SidebarHeader className="pt-4">
+              <div className="flex min-w-0 items-center gap-3 px-1">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sf-paper p-0.5">
+                  <BrandMark name={storeName} size={30} />
+                </span>
+                <div className="min-w-0 flex-1 leading-tight group-data-[sidebar=collapsed]/shell:lg:hidden">
+                  <p className="truncate text-[0.9375rem] font-semibold text-white">{storeName}</p>
+                  {named || !principal || !roleHasPermission(principal.role, "settings:write") ? (
+                    <p className="truncate text-xs text-sidebar-muted" data-testid="admin-role">
+                      {principal && principal.role !== "owner" ? roleLabel : "Admin"}
+                    </p>
+                  ) : (
+                    <Link href="/admin/settings/store" className="text-xs whitespace-nowrap text-sidebar-ring underline underline-offset-2">
+                      Set store name
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </SidebarHeader>
+            <SidebarContent>
+              <nav aria-label="Admin">
+                <ul>
+                  {nav.map(({ group, fold, items }) => (
+                    <NavGroup key={group} label={group} collapsible={fold} containsCurrent={items.some((i) => i.key === current)}>
+                      <SidebarMenu>
+                        {items.map(({ key, href, label, icon: Icon }) => (
+                          <li key={key}>
+                            <SidebarMenuButton asChild isActive={current === key} label={label} icon={<Icon aria-hidden="true" />}>
+                              <Link href={href}>
+                                <Icon aria-hidden="true" />
+                                <span className="truncate">{label}</span>
+                              </Link>
+                            </SidebarMenuButton>
+                          </li>
+                        ))}
+                      </SidebarMenu>
+                    </NavGroup>
                   ))}
                 </ul>
-              );
-              return (
-                <li key={group}>
-                  {fold ? (
-                    <details className="of-nav-group" open={items.some((i) => i.key === current)}>
-                      <summary>
-                        {group}
-                        <ChevronDown aria-hidden="true" size={16} />
-                      </summary>
-                      <div className="pt-1">{links}</div>
-                    </details>
-                  ) : (
-                    <>
-                      <p className="px-3 pb-1.5 text-[0.8125rem] font-semibold text-[#bfae9b]">{group}</p>
-                      {links}
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-        {/* The shop as customers will see it, one click from any page (outside the page list, so it is not a second "current" link). */}
-        {preview ? (
-          <div className="hidden border-t border-white/10 px-3 py-3 lg:block">
-            <Link href="/admin/storefront-preview" className="of-nav-link">
-              <Eye aria-hidden="true" size={18} strokeWidth={1.75} className="shrink-0" />
-              Preview shop
-              <ArrowUpRight aria-hidden="true" size={15} className="ml-auto opacity-70" />
-            </Link>
-          </div>
-        ) : null}
-        </div>
-      </aside>
-      <nav aria-label="Quick links" className="of-bar lg:hidden">
-        <ul className="mx-auto grid h-[var(--of-bar-h)] max-w-lg" style={{ gridTemplateColumns: `repeat(${quick.length + 1}, minmax(0, 1fr))` }}>
-          {quick.map(({ key, href, label, icon: Icon }) => (
-              <li key={key}>
-                <Link href={href} aria-current={current === key ? "page" : undefined} className="of-tab">
-                  <Icon aria-hidden="true" size={24} strokeWidth={1.75} />
-                  <span>{label}</span>
-                </Link>
-              </li>
-            ))}
-          <li>
-            <AdminMenu title="All pages" closeLabel="Close menu" label="Menu" highlighted={current !== undefined && !QUICK.includes(current)}>
-              <nav aria-label="Admin">
-                {nav.map(({ group, items }) => (
-                  <div key={group} className="pb-2">
-                    <p className="px-3 pt-3 pb-1 text-[0.8125rem] font-semibold text-gray-600">{group}</p>
-                    <ul className="grid grid-cols-2 gap-1">
-                      {items.map(({ key, href, label, icon: Icon }) => (
-                        <li key={key}>
-                          <Link href={href} aria-current={current === key ? "page" : undefined} className="of-menu-link">
-                            <Icon aria-hidden="true" size={22} strokeWidth={1.75} className="shrink-0 text-gray-600" />
-                            {label}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
               </nav>
-            </AdminMenu>
-          </li>
-        </ul>
-      </nav>
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
-        <div className={`mx-auto ${wide ? "max-w-[78rem]" : "max-w-5xl"} space-y-6 px-4 pt-6 pb-[calc(var(--of-bar-h)+2.5rem)] lg:px-10 lg:pt-10 lg:pb-16`}>
-          {staging ? (
-            <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm text-amber-950" data-testid="staging-notice">
-              <FlaskConical aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
-              <span>
-                <strong>Test database (staging).</strong> Orders, customers and money figures here are test data, not your shop&apos;s real sales.
-              </span>
-            </p>
-          ) : null}
-          <div className="space-y-2">
-            {breadcrumbs.length ? (
-              <nav aria-label="Breadcrumb" className="text-sm text-gray-600">
-                <ol className="flex flex-wrap items-center gap-1">
-                  {breadcrumbs.map((crumb) => (
-                    <li key={crumb.href} className="flex items-center gap-1">
-                      <Link href={crumb.href} lang={crumb.lang} className="inline-flex min-h-11 items-center rounded font-medium text-gray-700 underline-offset-4 hover:underline lg:min-h-0">
-                        {crumb.label}
-                      </Link>
-                      <span aria-hidden="true">›</span>
-                    </li>
-                  ))}
-                </ol>
-              </nav>
+            </SidebarContent>
+            {/* The shop as customers will see it, one click from any page (outside the page list, so it is not a second "current" link). */}
+            {preview ? (
+              <SidebarFooter>
+                <SidebarMenuButton asChild label="Preview shop" icon={<Eye aria-hidden="true" />}>
+                  <Link href="/admin/storefront-preview">
+                    <Eye aria-hidden="true" />
+                    <span className="truncate">Preview shop</span>
+                    <ArrowUpRight aria-hidden="true" className="ml-auto !size-3.5 opacity-70" />
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarFooter>
             ) : null}
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-              <div className="min-w-0 space-y-1">
-                <h1 lang={titleLang} className="text-[1.625rem] leading-tight font-bold tracking-[-0.01em] break-words lg:text-[1.875rem]">
-                  {title}
-                </h1>
-                {description ? <p className="max-w-[70ch] text-[0.9375rem] break-words text-gray-600">{description}</p> : null}
+          </Sidebar>
+
+          <SidebarInset>
+            {staging ? (
+              <p className="flex items-center gap-2 border-b border-[#ecd9a8] bg-warning-soft px-4 py-1.5 text-xs text-warning lg:px-6" data-testid="staging-notice">
+                <FlaskConical aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>
+                  <strong className="font-semibold">Test database (staging).</strong> Orders, customers and money figures here are test data, not your shop&apos;s real sales.
+                </span>
+              </p>
+            ) : null}
+            <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur-md lg:gap-3 lg:px-5">
+              <SidebarTrigger className="hidden lg:inline-flex" />
+              <span aria-hidden="true" className="hidden h-5 w-px bg-border lg:block" />
+              <span className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sf-paper p-0.5 lg:hidden">
+                <BrandMark name={storeName} size={26} />
+              </span>
+              <Breadcrumbs items={breadcrumbs} current={title} currentLang={titleLang} className="flex-1" />
+              <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:gap-2">
+                {principal ? (
+                  <CommandMenu
+                    canSearchProducts={roleHasPermission(principal.role, "catalog:read")}
+                    pages={nav.flatMap((g) => g.items.map((i) => ({ label: i.label, href: i.href, group: g.group })))}
+                  />
+                ) : null}
+                {preview ? (
+                  <Link
+                    href="/admin/storefront-preview"
+                    className="ad-press hidden h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-foreground no-underline hover:bg-accent xl:inline-flex"
+                  >
+                    <Eye aria-hidden="true" className="size-4" />
+                    Shop preview
+                  </Link>
+                ) : null}
+                {principal ? <UserMenu name={userName} role={roleLabel} /> : null}
               </div>
-              {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
-            </div>
-          </div>
-          {notice ? <Toast message={notice} /> : null}
-          {children}
-        </div>
-      </main>
-    </div>
+            </header>
+            <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+              <div
+                className={cn(
+                  "mx-auto w-full px-4 pt-5 pb-[calc(var(--ad-bar-h)+env(safe-area-inset-bottom,0px)+2rem)] lg:px-8 lg:pt-7 lg:pb-14",
+                  legacy ? (wide ? "max-w-[78rem]" : "max-w-5xl") : "max-w-[100rem]",
+                )}
+              >
+                {legacy ? (
+                  <div className="of space-y-6">
+                    {pageHeader}
+                    {children}
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {pageHeader}
+                    {children}
+                  </div>
+                )}
+              </div>
+            </main>
+            <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 border-t bg-card pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-6px_18px_-12px_rgb(31_26_23/0.25)] lg:hidden">
+              <ul className="mx-auto grid h-(--ad-bar-h) max-w-lg" style={{ gridTemplateColumns: `repeat(${quick.length + 1}, minmax(0, 1fr))` }}>
+                {quick.map(({ key, href, label, icon: Icon }) => (
+                  <li key={key}>
+                    <Link href={href} aria-current={current === key ? "page" : undefined} className="ad-tab">
+                      <Icon aria-hidden="true" />
+                      <span>{label}</span>
+                    </Link>
+                  </li>
+                ))}
+                <li>
+                  <MobileMenuButton highlighted={current !== undefined && !QUICK.includes(current)} />
+                </li>
+              </ul>
+            </nav>
+          </SidebarInset>
+        </SidebarProvider>
+      </TooltipProvider>
+    </AdminRoot>
   );
 }
 

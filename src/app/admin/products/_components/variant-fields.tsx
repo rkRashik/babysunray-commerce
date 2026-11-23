@@ -1,12 +1,13 @@
 "use client";
 
 import { Wand2 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Field } from "../../_components/action-form";
 
 /**
  * A SKU from the product and the variant's size and colour, in the stored form (A-Z, 0-9, hyphen; at most 64). Only a
- * suggestion for the empty field: the server still normalises, validates and refuses a SKU already in use.
+ * suggestion: the server still normalises, validates and refuses a SKU already in use.
  */
 export function suggestSku(stem: string, size: string, colour: string): string {
   const part = (text: string, max: number) =>
@@ -22,33 +23,50 @@ export function suggestSku(stem: string, size: string, colour: string): string {
 }
 
 /**
- * The new-variant fields: what the variant is (size, colour), its price, then its SKU, with a button that fills the SKU
- * from the product's web address, size and colour. Labels stay plain ("Colour", "Price (BDT)") so nobody types a
- * price as a colour; the server refuses one that looks like a price anyway.
+ * The new-variant fields: what the variant is (size, colour), its price in taka (with the taka sign in the field and a
+ * number keyboard, so a price is never typed as a colour; the server refuses a colour that looks like a price anyway),
+ * then its SKU. The SKU follows the size and colour as a suggestion until it is typed by hand.
  */
 export function NewVariantFields({ stem }: { stem: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const value = (name: string) => box.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value ?? "";
-  function suggest() {
-    const sku = box.current?.querySelector<HTMLInputElement>('input[name="sku"]');
+  const touched = useRef(false);
+  const [suggestion, setSuggestion] = useState(suggestSku(stem, "", ""));
+  const input = (name: string) => box.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  function follow() {
+    const next = suggestSku(stem, input("size")?.value ?? "", input("colour")?.value ?? "");
+    setSuggestion(next);
+    const sku = input("sku");
+    if (sku && !touched.current) sku.value = next;
+  }
+  function useSuggestion() {
+    const sku = input("sku");
     if (!sku) return;
-    sku.value = suggestSku(stem, value("size"), value("colour"));
+    sku.value = suggestion;
     sku.dispatchEvent(new Event("input", { bubbles: true }));
+    touched.current = false;
     sku.focus();
   }
   return (
-    <div ref={box} className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field name="size" label="Size" maxLength={64} hint="For example 0-3M or 2Y." />
-        <Field name="colour" label="Colour" maxLength={64} hint="A colour name, such as Navy. Empty if there is one." />
-        <Field name="priceTaka" label="Price (BDT)" required inputMode="decimal" hint="In Taka, for example 850 or 850.50." />
+    <div
+      ref={box}
+      className="space-y-4"
+      onInput={(e) => {
+        const name = (e.target as HTMLInputElement).name;
+        if (name === "sku") touched.current = true;
+        if (name === "size" || name === "colour") follow();
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field name="size" label="Size" maxLength={64} hint="For example 0-3M or 2Y." placeholder="0-3M" wide />
+        <Field name="colour" label="Colour" maxLength={64} hint="A colour name. Empty if there is only one." placeholder="Natural" wide />
       </div>
+      <Field name="priceTaka" label="Price (BDT)" required inputMode="decimal" prefix="৳" placeholder="850" hint="In taka, for example 850 or 850.50." />
       <div className="space-y-2">
-        <Field name="sku" label="SKU" required maxLength={64} hint="Your code for this size and colour: letters, digits, hyphen and underscore; must be unique. Cannot be changed later." />
-        <button type="button" onClick={suggest} className="of-btn of-btn-line of-btn-sm">
-          <Wand2 aria-hidden="true" size={16} />
+        <Field name="sku" label="SKU" required maxLength={64} defaultValue={suggestion} hint="Your code for this size and colour: letters, digits, hyphen and underscore; must be unique. Cannot be changed later." wide />
+        <Button type="button" variant="ghost" size="sm" onClick={useSuggestion} className="-ml-2">
+          <Wand2 aria-hidden="true" />
           Suggest a code from the size and colour
-        </button>
+        </Button>
       </div>
     </div>
   );

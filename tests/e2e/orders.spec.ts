@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, submitAndWait, testDatabase, openPanel } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, submitAndWait, testDatabase, openPanel, acceptConfirmations, signOutFromMenu } from "./support";
 
 // The Owner's order work and the customer's tracking page in a real browser, against the real server, Better
 // Auth and PostgreSQL. Fictional customers and SKUs only.
@@ -9,14 +9,14 @@ test.beforeAll(ensureZones);
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await signIn(page);
 });
 
 async function configureZones(page: Page) {
   // Settings is a folded sidebar group: open it first.
   const nav = page.getByRole("navigation", { name: "Admin" });
-  await nav.locator("summary").filter({ hasText: /^Settings$/ }).click();
+  await nav.getByRole("button", { name: "Settings" }).click();
   await nav.getByRole("link", { name: "Delivery charges" }).click();
   for (const zone of ["Dhaka City", "Outside Dhaka"]) {
     const section = page.getByRole("region", { name: zone });
@@ -348,7 +348,7 @@ test("the order list finds an order by phone or name without putting either in t
   await step(page, "Confirm order (verified with the customer)");
   await page.goto("/admin/orders?queue=to_pack");
   await table.locator(`[data-order="${orderId}"]`).getByRole("button", { name: "Mark packed" }).click();
-  await expect(page).toHaveURL(/\/admin\/orders\?queue=to_pack&done=pack$/);
+  await expect(page).toHaveURL(/\/admin\/orders\?queue=to_pack$/);
   await expect(page.getByRole("status").first()).toHaveText("Order packed.");
   await expect(table.locator(`[data-order="${orderId}"]`)).toHaveCount(0);
   await page.goto(orderUrl);
@@ -432,7 +432,7 @@ test("a customer search does not survive signing out, and the quick view opens, 
   await expect(trigger).toBeFocused();
 
   // Signing out forgets the search; signing in again does not bring it back.
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
   expect((await page.context().cookies()).filter((c) => c.name === "bsr_order_search")).toHaveLength(0);
   await clearSignInLimits();

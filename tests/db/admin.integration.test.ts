@@ -205,7 +205,7 @@ describe("catalogue forms", () => {
     expect(rows).toEqual([{ status: "draft", name_bn: "রম্পার", description_en: null, description_bn: "নরম" }]);
 
     const variant = { idempotencyKey: randomUUID(), productId, sku: "admin-rmp-01", size: "0-3M", colour: "", priceTaka: "450.50" };
-    expect(await submit(actions.createVariantAction, variant)).toEqual({ redirect: `/admin/products/${productId}?done=variant` });
+    expect(await submit(actions.createVariantAction, variant)).toEqual({ redirect: `/admin/products/${productId}/variants?done=variant` });
     const { rows: saved } = await pool.query("select sku, price_paisa, colour from variants where product_id = $1", [productId]);
     expect(saved).toEqual([{ sku: "ADMIN-RMP-01", price_paisa: "45050", colour: null }]);
     expect((await submit(actions.createVariantAction, { ...variant, idempotencyKey: randomUUID() })).state?.error).toBe("A variant with this SKU already exists.");
@@ -219,7 +219,7 @@ describe("catalogue forms", () => {
   it("archives a product and deactivates a variant, without deleting", async () => {
     const { product, variant } = await createTestVariant(db, "offarc");
     expect(await submit(actions.deactivateVariantAction, { idempotencyKey: randomUUID(), variantId: variant.id })).toEqual({
-      redirect: `/admin/products/${product.id}?done=deactivated`,
+      redirect: `/admin/products/${product.id}/variants?done=deactivated`,
     });
     expect(await submit(actions.archiveProductAction, { idempotencyKey: randomUUID(), productId: product.id })).toEqual({
       redirect: `/admin/products/${product.id}?done=archived`,
@@ -262,7 +262,7 @@ describe("edit forms", () => {
     const { product, variant } = await createTestVariant(db, "offvedit");
     await submit(actions.receiveStockAction, { idempotencyKey: randomUUID(), sku: variant.sku, quantity: "4" });
     const fields = { idempotencyKey: randomUUID(), variantId: variant.id, version: "1", size: "6-12M", colour: "", priceTaka: "1234.05", sku: "HACKED-SKU" };
-    expect(await submit(actions.updateVariantAction, fields)).toEqual({ redirect: `/admin/products/${product.id}?done=variant-updated` });
+    expect(await submit(actions.updateVariantAction, fields)).toEqual({ redirect: `/admin/products/${product.id}/variants?done=variant-updated` });
     const { rows } = await pool.query("select v.sku, v.size, v.colour, v.price_paisa, v.version, b.on_hand from variants v join inventory_balances b on b.variant_id = v.id where v.id = $1", [variant.id]);
     expect(rows).toEqual([{ sku: variant.sku, size: "6-12M", colour: null, price_paisa: "123405", version: 2, on_hand: 4 }]);
     for (const priceTaka of ["", "0", "12.345", "1,000"]) {

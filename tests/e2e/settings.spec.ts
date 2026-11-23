@@ -129,8 +129,10 @@ test("delivery charges are text until changed; the folded Settings group opens w
   await page.goto("/admin/dashboard");
   const nav = page.getByRole("navigation", { name: "Admin" });
   await expect(nav.getByRole("link", { name: "Delivery charges" })).toBeHidden();
-  await nav.locator("summary").filter({ hasText: /^Settings$/ }).focus();
+  await expect(nav.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-expanded", "false");
+  await nav.getByRole("button", { name: "Settings" }).focus();
   await page.keyboard.press("Enter");
+  await expect(nav.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-expanded", "true");
   await nav.getByRole("link", { name: "Delivery charges" }).click();
   // On a settings page its group is open and the page is marked current.
   await expect(nav.getByRole("link", { name: "Delivery charges" })).toHaveAttribute("aria-current", "page");

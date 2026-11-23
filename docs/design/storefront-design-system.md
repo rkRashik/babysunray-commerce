@@ -2,7 +2,7 @@
 
 **Status:** Draft — Founder Review. The visual direction, foundations, tokens, components, motion and accessibility rules of the storefront and BabySunray Admin.
 
-**First Light** is the design the founder chose for implementation on 2026-11-18, from a 14-board design proposal (brand, components, an interactive phone prototype, storefront and BabySunRay Admin screens). It replaces the earlier storefront design and Concept C, both rejected. It is implemented in the Owner-only storefront preview (`/admin/storefront-preview`), the guest tracking page (`/track`) and every BabySunRay Admin page. Nothing here is public: the launch gate stays closed, checkout is a simulation, and the requirement texts (BR-6, ADR-0001 open item 5) still read "not decided" until the founder updates them.
+**First Light** is the design the founder chose for implementation on 2026-11-18, from a 14-board design proposal (brand, components, an interactive phone prototype, storefront and BabySunRay Admin screens). It replaces the earlier storefront design and Concept C, both rejected. It is implemented in the Owner-only storefront preview (`/admin/storefront-preview`), the guest tracking page (`/track`) and every BabySunRay Admin page. On the branch `admin-experience-rebuild` the Admin is being rebuilt with its own design system (`docs/design/admin-design-system.md`, Draft — Founder Review); there the Admin sections below describe the pages not yet rebuilt. Nothing here is public: the launch gate stays closed, checkout is a simulation, and the requirement texts (BR-6, ADR-0001 open item 5) still read "not decided" until the founder updates them.
 
 ## 1. Direction
 

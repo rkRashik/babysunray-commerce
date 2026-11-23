@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import readXlsxFile from "read-excel-file/node";
-import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, testDatabase } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, testDatabase, acceptConfirmations, signOutFromMenu } from "./support";
 
 // Dashboard, reports, exports, printing and physical stock counts in a real browser, against the real server,
 // Better Auth and PostgreSQL (babysunray_test). Fictional data only.
@@ -11,7 +11,7 @@ test.beforeAll(ensureZones);
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await signIn(page);
 });
 
@@ -167,7 +167,7 @@ test("exports refuse other origins and anyone signed out", async ({ page, playwr
     await anonymous.dispose();
   }
   // After signing out, the same browser can no longer export.
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
   const after = await page.request.post("/admin/exports/download", { form: { dataset: "orders", format: "csv" }, headers: { origin: baseURL as string }, maxRedirects: 0 });
   expect(after.status()).toBe(303);

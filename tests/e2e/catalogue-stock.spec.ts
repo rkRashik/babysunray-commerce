@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, signIn, submitAndWait, testDatabase, uniqueName, openPanel } from "./support";
+import { clearSignInLimits, fillNewProduct, signIn, submitAndWait, testDatabase, uniqueName, openPanel, openAddVariant } from "./support";
 
 // The Owner's catalogue and stock work in a real browser: every step goes through the Server Actions, the
 // shared operations and PostgreSQL. Fictional products only.
@@ -24,8 +24,7 @@ async function createProduct(page: Page, slug: string, nameEn = "E2E Cotton Romp
 }
 
 async function addVariant(page: Page, sku: string, price = "850.50"): Promise<void> {
-  await openPanel(page, "Add a variant");
-  const form = page.getByRole("region", { name: "Add a variant" });
+  const form = await openAddVariant(page);
   await form.getByLabel("SKU").fill(sku.toLowerCase());
   await form.getByLabel("Size").fill("0-3M");
   await form.getByLabel("Colour").fill("Ivory");
@@ -56,8 +55,8 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   const { slug, sku } = uniqueName("e2e-flow");
   const productId = await createProduct(page, slug);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("E2E Cotton Romper");
-  // Bangla text is stored and shown exactly as typed.
-  await expect(page.getByText(BANGLA_NAME, { exact: true })).toBeVisible();
+  // Bangla text is stored and shown exactly as typed (in the header and in the product text).
+  await expect(page.getByText(BANGLA_NAME, { exact: true }).first()).toBeVisible();
   await expect(page.getByText(BANGLA_DESCRIPTION, { exact: true })).toBeVisible();
 
   await addVariant(page, sku);
@@ -95,7 +94,7 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   await expect(ledger.getByRole("row").nth(2)).toContainText("Two damaged in storage");
   await expect(ledger.getByRole("row").nth(2)).toContainText("You");
 
-  await page.goto(`/admin/products/${productId}`);
+  await page.goto(`/admin/products/${productId}/variants`);
   await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("10");
   expect(await movementsOf(sku)).toEqual([
     { type: "receipt", delta: 12, reason: "E2E delivery 1" },
@@ -167,8 +166,7 @@ test("wrong inputs get understandable errors and keep what was typed", async ({ 
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("status")).toHaveText("Draft product created.");
 
-  await openPanel(page, "Add a variant");
-  const form = page.getByRole("region", { name: "Add a variant" });
+  const form = await openAddVariant(page);
   await form.getByLabel("SKU").fill(sku);
   for (const price of ["abc", "8.505", "-5", "0"]) {
     await form.getByLabel("Price (BDT)").fill(price);
@@ -180,12 +178,12 @@ test("wrong inputs get understandable errors and keep what was typed", async ({ 
   await form.getByRole("button", { name: "Add variant" }).click();
   await expect(page.getByRole("status")).toHaveText("Variant added.");
 
-  // A second variant with the same SKU (in another case) is refused. With a variant there, the form starts closed.
-  await openPanel(page, "Add a variant");
-  await form.getByLabel("SKU").fill(sku.toLowerCase());
-  await form.getByLabel("Price (BDT)").fill("100");
-  await form.getByRole("button", { name: "Add variant" }).click();
-  await expect(form.getByRole("alert")).toContainText("already exists");
+  // A second variant with the same SKU (in another case) is refused. With a variant there, the form opens in a side panel.
+  const second = await openAddVariant(page);
+  await second.getByLabel("SKU").fill(sku.toLowerCase());
+  await second.getByLabel("Price (BDT)").fill("100");
+  await second.getByRole("button", { name: "Add variant" }).click();
+  await expect(second.getByRole("alert")).toContainText("already exists");
 
   await page.goto(`/admin/skus/${sku}`);
   const receive = page.getByRole("region", { name: "Receive stock" });

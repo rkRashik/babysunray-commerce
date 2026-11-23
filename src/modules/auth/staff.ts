@@ -325,6 +325,13 @@ export async function staffOverview(db: Db, principal: Principal): Promise<{ mem
   };
 }
 
+/** The signed-in Admin user's own display name (the Admin's account menu), or null for an unknown id. */
+export async function userDisplayName(db: Db, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null;
+  const { rows } = await db.execute<{ name: string }>(sql`select name from auth_users where id = ${id}::uuid`);
+  return rows[0]?.name ?? null;
+}
+
 /** Display names of Admin users (for order history and other audit trails), by id. Names only. */
 export async function userNames(db: Db, ids: readonly string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter((i) => UUID.test(i)))];

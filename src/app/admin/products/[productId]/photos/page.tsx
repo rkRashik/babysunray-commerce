@@ -1,17 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getDb } from "@/db/client";
-import { getProductWithVariants } from "@/modules/catalogue/service";
-import { DomainError } from "@/modules/domain-error";
 import { IMAGE_BOUNDS, IMAGE_PROBLEMS, type ImageProblem } from "@/modules/media/images";
 import { MAX_PRODUCT_PHOTOS } from "@/modules/media/service";
 import { configuredMediaStore } from "@/modules/media/provider";
 import { ActionForm, Checkbox, Field } from "../../../_components/action-form";
 import { LanguageStatus } from "../../../_components/content";
 import { FilePicker, UploadButton } from "../../../_components/file-picker";
-import { noticeFor, AdminShell, Section, productTitle } from "../../../_components/shell";
+import { noticeFor, Section } from "../../../_components/shell";
+import { ProductWorkspace } from "../../_components/product-workspace";
+import { loadProduct } from "../../_lib/workspace";
 import { describePhotoAction, movePhotoAction, removePhotoAction } from "../../../content-actions";
 import { requireAdmin } from "../../../_lib/session";
 
@@ -73,38 +70,26 @@ function UploadForm({ productId, version, replaceMediaId, label }: { productId: 
 }
 
 export default async function PhotosPage({ params, searchParams }: Props) {
-  await requireAdmin("catalog:read");
+  const principal = await requireAdmin("catalog:read");
   const { productId } = await params;
-  const product = await getProductWithVariants(getDb(), productId).catch((error: unknown) => {
-    if (error instanceof DomainError && (error.code === "PRODUCT_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
-    throw error;
-  });
+  const w = await loadProduct(productId);
+  const { product } = w;
   const { done, error } = await searchParams;
   // The configured provider's store (the local folder or the private Supabase bucket), the same one uploads use.
   const storage = configuredMediaStore(process.env, process.cwd());
   const draft = product.status === "draft";
-  const { title, lang } = productTitle(product);
-  const back = `/admin/products/${product.id}`;
-  const crumbs = [
-    { href: "/admin", label: "Products" },
-    { href: back, label: title, lang },
-  ];
   const ref = { productId: product.id, version: String(product.version) };
   const problem = typeof error === "string" ? (UPLOAD_ERRORS[error] ?? UPLOAD_ERRORS.failed) : null;
 
   return (
-    <AdminShell
-      title="Photos"
-      breadcrumbs={crumbs}
-      notice={noticeFor(done)}
-      wide
-      description={`The order here is the order customers see. ${product.media.length} of at most ${MAX_PRODUCT_PHOTOS} photos.`}
-      actions={
-        <Link href={back} className="of-btn of-btn-line">
-          Back to the product
-        </Link>
-      }
-    >
+    <ProductWorkspace w={w} section="photos" principal={principal} notice={noticeFor(done)}>
+      <div className="of space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold tracking-[-0.01em]">Photos</h2>
+        <p className="text-sm text-muted-foreground">
+          The order here is the order customers see. {product.media.length} of at most {MAX_PRODUCT_PHOTOS} photos.
+        </p>
+      </div>
       {problem ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
           {problem}
@@ -120,7 +105,7 @@ export default async function PhotosPage({ params, searchParams }: Props) {
       <div className="of-split" style={{ "--side-rows": 1 } as React.CSSProperties}>
         <Section title={`Photos (${product.media.length} of at most ${MAX_PRODUCT_PHOTOS})`}>
           {product.media.length === 0 ? <p className="text-sm text-gray-700">No photos yet. The first photo is the one lists and the shop show first.</p> : null}
-          <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Photos in order">
+          <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3" aria-label="Photos in order">
             {product.media.map((m, i) => (
               <li key={m.id} className="flex flex-col overflow-hidden rounded-2xl border border-gray-300 bg-white" data-testid={`photo-${i}`}>
                 <div className="relative bg-[var(--color-sf-mist)]">
@@ -197,6 +182,7 @@ export default async function PhotosPage({ params, searchParams }: Props) {
           </div>
         ) : null}
       </div>
-    </AdminShell>
+      </div>
+    </ProductWorkspace>
   );
 }

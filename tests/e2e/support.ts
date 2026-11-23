@@ -60,6 +60,13 @@ export function uniqueName(prefix: string): { slug: string; sku: string } {
 export async function submitAndWait(page: Page, button: Locator): Promise<void> {
   const answer = page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined);
   await button.click();
+  // A confirmation asked in Admin's own dialog is answered here: waiting for a response is not an action, so a locator
+  // handler (acceptConfirmations) would not run.
+  const confirm = page.getByTestId("confirm-accept");
+  await confirm
+    .waitFor({ state: "visible", timeout: 1_000 })
+    .then(() => confirm.click())
+    .catch(() => undefined);
   await answer;
 }
 
@@ -176,12 +183,10 @@ export async function seedStorefrontProduct(options: { featured?: boolean } = {}
 
 /** Fills the new-product form: Bangla text is on its tab, the web address under "Web address (advanced)". */
 export async function fillNewProduct(page: Page, v: { slug?: string; nameEn?: string; nameBn?: string; descriptionBn?: string }) {
+  // English and Bangla are side by side on the form (no tabs).
   if (v.nameEn !== undefined) await page.getByLabel("Name (English)").fill(v.nameEn);
-  if (v.nameBn !== undefined || v.descriptionBn !== undefined) {
-    await page.getByRole("tab", { name: "Bangla" }).click();
-    if (v.nameBn !== undefined) await page.getByLabel("Name (Bangla)").fill(v.nameBn);
-    if (v.descriptionBn !== undefined) await page.getByLabel("Description (Bangla)").fill(v.descriptionBn);
-  }
+  if (v.nameBn !== undefined) await page.getByLabel("Name (Bangla)").fill(v.nameBn);
+  if (v.descriptionBn !== undefined) await page.getByLabel("Description (Bangla)").fill(v.descriptionBn);
   if (v.slug !== undefined) {
     const advanced = page.locator("details", { hasText: "Web address (advanced)" });
     if (!(await advanced.evaluate((el) => (el as HTMLDetailsElement).open))) await advanced.locator("summary").click();
@@ -201,6 +206,16 @@ export async function openPanel(page: Page, label: string): Promise<void> {
 
 /** No WCAG 2.1 A or AA violation that axe can detect on the page as it is now. */
 export async function expectNoAxeViolations(page: Page) {
+  // Judge the page at rest: a notice fading in is half transparent, which axe would measure as low contrast. Finite
+  // animations and transitions only (a loading shimmer runs forever and is skipped).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -219,4 +234,43 @@ export async function smallTargets(page: Page): Promise<string[]> {
     }
     return small;
   });
+}
+
+/**
+ * Accepts every confirmation the page asks: Admin's own confirmation dialog (its button marked confirm-accept) and, on
+ * pages not yet rebuilt, the browser's confirm(). The replacement for `page.on("dialog", (d) => d.accept())`.
+ */
+export async function acceptConfirmations(page: Page): Promise<void> {
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.addLocatorHandler(page.getByTestId("confirm-accept"), async (button) => {
+    await button.click();
+  });
+}
+
+/** Signs out through the account menu in the top bar. */
+export async function signOutFromMenu(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+/**
+ * Opens the add-variant form from a product's workspace: the Sizes and prices section shows it inline for the first
+ * variant and in a side panel ("Add a variant") after that. Returns the form's container.
+ */
+export async function openAddVariant(page: Page): Promise<Locator> {
+  if (!/\/variants(\?|$)/.test(new URL(page.url()).pathname + new URL(page.url()).search)) {
+    await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Sizes and prices/ }).click();
+    await expect(page).toHaveURL(/\/variants(\?|$)/);
+  }
+  const inline = page.getByRole("region", { name: "Add a variant" });
+  if (await inline.isVisible()) return inline;
+  await page.getByRole("button", { name: "Add a variant" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a variant" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Opens a section of the product workspace from its section rail (Overview, Details, Photos, Sizes and prices, ...). */
+export async function openSection(page: Page, name: string): Promise<void> {
+  await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
 }

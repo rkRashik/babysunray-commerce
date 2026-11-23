@@ -3,16 +3,17 @@
 import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
+import { Button } from "@/components/ui/button";
 
 /** Re-reads the page's figures from the server without a full reload (scroll position and open forms stay). */
-export function RefreshButton({ label = "Refresh" }: { label?: string }) {
+export function RefreshButton({ label = "Refresh", quiet = false }: { label?: string; quiet?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
-    <button type="button" className="of-btn of-btn-line of-btn-sm" onClick={() => start(() => router.refresh())} disabled={pending} aria-live="polite">
-      <RefreshCw aria-hidden="true" size={16} className={pending ? "animate-spin" : undefined} />
+    <Button type="button" variant={quiet ? "ghost" : "outline"} size="sm" onClick={() => start(() => router.refresh())} disabled={pending} aria-live="polite">
+      <RefreshCw aria-hidden="true" className={pending ? "animate-spin motion-reduce:animate-none" : undefined} />
       {pending ? "Refreshing…" : label}
-    </button>
+    </Button>
   );
 }
 

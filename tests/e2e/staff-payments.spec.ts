@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedSku, seedStorefrontProduct, signIn, testDatabase } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedSku, seedStorefrontProduct, signIn, testDatabase, acceptConfirmations } from "./support";
 
 // Staff & access and manual advance payments (ADR-0013) in real browsers against the real server, Better Auth and
 // PostgreSQL: the Owner invites Orders Staff, the invitation is accepted in another browser, staff see only their pages
@@ -24,7 +24,7 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
 });
 
 test("the Owner invites Orders Staff, who join with their own password and see only their pages", async ({ page, browser }) => {
@@ -124,7 +124,7 @@ test("bKash advance payment: the Owner sets it up, a shopper pays, sends the ID,
 
   // A published product and a separate shopper in founder acceptance (the test database is marked staging).
   const product = await seedStorefrontProduct();
-  await page.goto(`/admin/products/${product.productId}`);
+  await page.goto(`/admin/products/${product.productId}/publish`);
   await page.getByRole("button", { name: "Mark the current content as reviewed" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review recorded" })).toBeVisible();
   await page.getByRole("button", { name: "Publish to the shop" }).click();

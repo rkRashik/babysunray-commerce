@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
-import { clearSignInLimits, openPanel, productOf, seedSku, signIn, submitAndWait, testDatabase, uniqueName } from "./support";
+import { clearSignInLimits, openPanel, productOf, seedSku, signIn, submitAndWait, testDatabase, uniqueName, acceptConfirmations } from "./support";
 
 // Product content and photos in a real browser against the real server: bilingual content with the fabric
 // confirmation, the size chart in centimetres, the advisory readiness checklist, categories, and fictional
@@ -9,7 +9,7 @@ import { clearSignInLimits, openPanel, productOf, seedSku, signIn, submitAndWait
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await signIn(page);
 });
 
@@ -21,7 +21,7 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   const sku = await seedSku(2);
   const product = await productOf(sku);
   await page.goto(`/admin/products/${product.id}`);
-  await expect(page.getByTestId("readiness")).toContainText("only shows what is missing");
+  await expect(page.getByTestId("readiness")).toContainText("Needed");
   await expect(met(page, "name")).toHaveAttribute("data-met", "false");
   await expect(met(page, "name")).toContainText("Missing: Bangla.");
   await expect(met(page, "policies")).toHaveAttribute("data-met", "false");
@@ -40,7 +40,6 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   await page.getByLabel("Description (English)").fill("A fictional romper for the browser test.");
   await page.getByLabel("Fabric (English)").fill("Fictional fabric statement for testing");
   await page.getByLabel("Care instructions (English)").fill("Fictional care text");
-  await page.getByRole("tab", { name: "Bangla" }).click();
   await page.getByLabel("Name (Bangla)").fill("কাল্পনিক রম্পার");
   await page.getByLabel("Description (Bangla)").fill("ব্রাউজার পরীক্ষার জন্য একটি কাল্পনিক রম্পার।");
   await page.getByLabel("Fabric (Bangla)").fill("পরীক্ষার জন্য কাল্পনিক কাপড়ের বিবরণ");
@@ -49,7 +48,8 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   await page.getByLabel("Category").selectOption({ label: "Fictional sets" });
   await page.getByLabel(/^Featured/).check();
   await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
-  await expect(page).toHaveURL(new RegExp(`/admin/products/${product.id}\\?done=updated$`));
+  await expect(page.getByRole("status")).toHaveText("Product details saved.");
+  await expect(page).toHaveURL(new RegExp(`/admin/products/${product.id}$`));
   await expect(page.getByTestId("fabric-confirmation")).toContainText("Confirmed by you");
   for (const id of ["name", "description", "fabric", "care", "category"]) await expect(met(page, id), id).toHaveAttribute("data-met", "true");
   await expect(met(page, "measurements")).toHaveAttribute("data-met", "false");
@@ -63,7 +63,7 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   await expect(page.getByTestId("fabric-confirmation")).toHaveText("Not confirmed");
   await expect(met(page, "fabric")).toHaveAttribute("data-met", "false");
 
-  await page.getByRole("link", { name: "Edit size chart" }).click();
+  await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Size chart/ }).click();
   await page.getByLabel("Chest (cm), size 0-3M", { exact: true }).fill("24.55");
   await page.getByLabel("Length (cm), size 0-3M", { exact: true }).fill("38");
   await submitAndWait(page, page.getByRole("button", { name: "Save size chart" }));
@@ -72,10 +72,10 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   await page.getByLabel("Chest (cm), size 0-3M", { exact: true }).fill("24.5");
   await submitAndWait(page, page.getByRole("button", { name: "Save size chart" }));
   await expect(page.getByRole("status")).toHaveText("Size chart saved.");
-  const chart = page.getByRole("region", { name: "Size chart (cm)" });
-  await expect(chart.getByRole("row", { name: /0-3M/ })).toContainText("24.5");
-  await expect(chart.getByRole("row", { name: /0-3M/ })).toContainText("38");
   await expect(met(page, "measurements")).toHaveAttribute("data-met", "true");
+  await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Size chart/ }).click();
+  await expect(page.getByLabel("Chest (cm), size 0-3M", { exact: true })).toHaveValue("24.5");
+  await expect(page.getByLabel("Length (cm), size 0-3M", { exact: true })).toHaveValue("38");
 
   const db = await testDatabase();
   try {

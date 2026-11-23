@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, seedStorefrontProduct, signIn, testDatabase } from "./support";
+import { clearSignInLimits, seedStorefrontProduct, signIn, testDatabase, openSection } from "./support";
 
 // Launch preparation in a real browser (Gate H.26): the readiness page, private policy drafts and the product
 // review queue. All Owner-only; nothing here may publish anything or open checkout. Fictional data only.
@@ -95,6 +95,7 @@ test("product reviews: the queue, a review on the product page, outdated after a
   await expectNoAxeViolations(page);
 
   await row.getByRole("link", { name: product.nameEn }).click();
+  await openSection(page, "Review and publish");
   await expect(page.getByTestId("review-state")).toHaveText("Not reviewed yet.");
   await page.getByRole("button", { name: "Mark the current content as reviewed" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review recorded" })).toBeVisible();

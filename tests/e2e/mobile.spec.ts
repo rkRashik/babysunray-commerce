@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, ensureZones, seedSku, seedStorefrontProduct, signIn, testDatabase, uniqueName, openPanel } from "./support";
+import { clearSignInLimits, fillNewProduct, ensureZones, seedSku, seedStorefrontProduct, signIn, testDatabase, uniqueName, openPanel, acceptConfirmations, signOutFromMenu, openAddVariant } from "./support";
 
 // The Admin on a phone-sized screen (Pixel 7 profile: touch, 412 px wide).
 
@@ -16,7 +16,7 @@ async function noSideScroll(page: import("@playwright/test").Page): Promise<void
 
 test("an assisted order on a phone: create, confirm and read it without sideways scrolling", async ({ page }) => {
   await ensureZones();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   const sku = await seedSku(3);
   await page.getByRole("navigation", { name: "Quick links" }).getByRole("link", { name: "Orders" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
@@ -68,15 +68,14 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await expect(page.getByRole("status")).toHaveText("Draft product created.");
   await noSideScroll(page);
 
-  await openPanel(page, "Add a variant");
-  const form = page.getByRole("region", { name: "Add a variant" });
+  const form = await openAddVariant(page);
   await form.getByLabel("SKU").fill(sku);
   await form.getByLabel("Price (BDT)").fill("450");
   await form.getByRole("button", { name: "Add variant" }).tap();
   await expect(page.getByRole("status")).toHaveText("Variant added.");
   await noSideScroll(page);
 
-  await page.getByRole("link", { name: sku, exact: true }).tap();
+  await page.getByRole("link", { name: `Stock of ${sku}` }).tap();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(sku);
   await noSideScroll(page);
   const receive = page.getByRole("region", { name: "Receive stock" });
@@ -104,7 +103,7 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await page.getByRole("link", { name: "Edit details" }).tap();
   await expect(page.getByLabel("Name (English)")).toHaveValue("Mobile Romper");
   await noSideScroll(page);
-  await page.getByRole("button", { name: "Sign out" }).tap();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
 });
 

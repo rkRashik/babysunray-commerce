@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectNoAxeViolations, openPanel, productOf, seedSku, signIn, smallTargets } from "./support";
+import { clearSignInLimits, ensureZones, expectNoAxeViolations, openPanel, productOf, seedSku, signIn, smallTargets, acceptConfirmations, openSection } from "./support";
 
 // The product, order, stock and report workspaces in a real browser: the product overview and its next step, the
 // numbered publishing steps, action panels opened from the keyboard, the order's next step apart from cancelling,
@@ -28,7 +28,7 @@ async function newOrder(page: Page, sku: string): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
-test("a product opens on an overview with its stock and next step; publishing is three numbered steps", async ({ page }) => {
+test("a product opens on an overview with its stock and next step; its sections are pages; publishing is three numbered steps", async ({ page }) => {
   const sku = await seedSku(4);
   const { id } = await productOf(sku);
   await page.goto(`/admin/products/${id}`);
@@ -41,10 +41,10 @@ test("a product opens on an overview with its stock and next step; publishing is
   // The next step comes from the publication blockers: something to finish, or publishing switched off.
   await expect(page.getByTestId("next-step")).toContainText(/before you can publish|Publishing is off/);
 
-  // The jump links reach each part of the page.
-  await page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "Publishing" }).click();
-  await expect(page).toHaveURL(/#section-publishing$/);
-  await expect(page.getByRole("heading", { name: "Publishing", level: 2 })).toBeInViewport();
+  // The sections are pages of their own, reached from the section rail, which marks the current one.
+  await openSection(page, "Review and publish");
+  await expect(page).toHaveURL(/\/publish$/);
+  await expect(page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Review and publish/ })).toHaveAttribute("aria-current", "page");
 
   // Publishing: three steps in order; nothing is reviewed yet, so step 2 is not done and step 3 lists what is missing.
   const publishing = page.getByRole("region", { name: "Publishing" });
@@ -53,13 +53,14 @@ test("a product opens on an overview with its stock and next step; publishing is
   await expect(publishing.getByRole("heading", { name: /Mark the content as reviewed \(not done\)/ })).toBeVisible();
   await expect(page.getByTestId("publication-blockers")).toBeVisible();
 
-  // The variant form waits behind its panel (the product has a variant); the keyboard opens it.
+  // The variant form waits behind its side panel (the product has a variant); the keyboard opens it.
+  await openSection(page, "Sizes and prices");
   const variants = page.getByRole("region", { name: "Variants and stock" });
   await expect(variants.getByRole("row", { name: new RegExp(sku) })).toContainText("4");
   await expect(page.getByLabel("SKU")).toBeHidden();
-  await page.locator("summary").filter({ hasText: "Add a variant" }).focus();
+  await page.getByRole("button", { name: "Add a variant" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("region", { name: "Add a variant" }).getByLabel("SKU")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add a variant" }).getByLabel("SKU")).toBeVisible();
   await expect(page.getByRole("button", { name: "Archive product" })).toBeHidden();
   await expectNoAxeViolations(page);
 });
@@ -144,13 +145,14 @@ test("the product, order, stock, report and edit pages fit a phone with 44-pixel
     await page.goto(path);
     await check(path);
   }
-  await page.goto(`/admin/products/${id}`);
-  await openPanel(page, "Add a variant");
-  await openPanel(page, "Archive this product");
-  await check("product, panels open");
+  await page.goto(`/admin/products/${id}/variants`);
+  await check("sizes and prices");
+  await page.getByRole("button", { name: "Add a variant" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a variant" })).toBeVisible();
+  await check("sizes and prices, add panel open");
 
   // A dispatched order has the longest step names (Mark returned to sender …).
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await page.goto(orderPath);
   for (const button of ["Confirm order (verified with the customer)", "Mark packed", "Dispatch"]) {
     const before = await page.getByTestId("order-version").textContent();
@@ -162,7 +164,7 @@ test("the product, order, stock, report and edit pages fit a phone with 44-pixel
 });
 
 test("payment and return forms open from their panels, and a saved payment closes its panel again", async ({ page }) => {
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   const sku = await seedSku(2);
   await newOrder(page, sku);
   const step = async (button: string) => {
@@ -217,11 +219,11 @@ test("the product list keeps less frequent filters behind one button and shows e
   await expect(chips.getByRole("link")).toHaveCount(1);
 });
 
-test("on a phone, variants are cards with their stock and actions, and the menu lists every page in two columns", async ({ page }) => {
+test("on a phone, variants are cards with their stock and actions, and the menu lists every page in large rows", async ({ page }) => {
   const sku = await seedSku(3);
   const { id } = await productOf(sku);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/admin/products/${id}`);
+  await page.goto(`/admin/products/${id}/variants`);
   await expect(page.getByRole("table", { name: "Variants table" })).toBeHidden();
   const card = page.getByRole("list", { name: "Variants" }).getByRole("listitem").filter({ hasText: sku });
   await expect(card).toContainText("Available");
@@ -233,11 +235,11 @@ test("on a phone, variants are cards with their stock and actions, and the menu 
   await page.getByTestId("admin-menu-button").click();
   const menu = page.getByTestId("admin-menu");
   await expect(menu.getByText("Launch and setup")).toBeVisible();
-  // Measured in one frame, so the sheet's rise does not matter: Dashboard and Orders share a row.
+  // The same navigation as the desktop column, one page per row: Orders directly under Dashboard.
   const [dashboardTop, ordersTop] = await menu.evaluate((el) =>
     ["Dashboard", "Orders"].map((name) => [...el.querySelectorAll("a")].find((a) => a.textContent?.trim() === name)!.getBoundingClientRect().top),
   );
-  expect(ordersTop).toBeCloseTo(dashboardTop, 0);
+  expect(ordersTop).toBeGreaterThan(dashboardTop);
   expect(await smallTargets(page)).toEqual([]);
 });
 
