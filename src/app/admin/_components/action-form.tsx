@@ -45,14 +45,19 @@ type Props = {
   compact?: boolean;
   /** Beside the submit button, for example a Cancel link back to the page the form edits. */
   secondary?: React.ReactNode;
-  /** Keeps the buttons in view at the bottom of the screen while a long form scrolls. */
-  sticky?: boolean;
-  /** Shown in the sticky bar beside the buttons (for example whether there are unsaved changes). */
-  barNote?: React.ReactNode;
+  /** An icon in place of the submit label's text, which stays the button's accessible name. */
+  icon?: React.ReactNode;
+  id?: string;
+  formRef?: React.RefObject<HTMLFormElement | null>;
+  /** The submit button is elsewhere (a page header, by the form's id); errors then come first, where the form starts. */
+  external?: boolean;
+  onPending?: (pending: boolean) => void;
+  /** Sending it does not lose what is typed elsewhere on the page, so nothing is asked first (unsaved.tsx). */
+  keepsUnsaved?: boolean;
   className?: string;
 };
 
-export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, children, variant = "primary", confirm, danger = false, compact = false, secondary, sticky = false, barNote, className }: Props) {
+export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, children, variant = "primary", confirm, danger = false, compact = false, secondary, icon, id, formRef: outerRef, external = false, onPending, keepsUnsaved = false, className }: Props) {
   const [state, formAction] = useActionState(async (previous: FormState, form: FormData): Promise<FormState> => {
     try {
       return await action(previous, form);
@@ -66,17 +71,37 @@ export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, c
   }, {});
   const errorId = useId();
   const cancel = useContext(CancelEdit);
-  const formRef = useRef<HTMLFormElement>(null);
+  const ownRef = useRef<HTMLFormElement>(null);
+  const formRef = outerRef ?? ownRef;
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const confirmed = useRef(false);
   const [asking, setAsking] = useState(false);
   const [question, ...rest] = (confirm ?? "").split(/(?<=\?)\s+/);
-  // After an error, focus goes to the field it names, so it can be corrected at once.
+  // After an error, focus goes to the field it names, so it can be corrected at once; otherwise to the message itself.
   useEffect(() => {
-    if (state.error) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [state]);
+    if (!state.error) return;
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (field) field.focus();
+    else if (external) errorRef.current?.focus();
+  }, [state, formRef, external]);
+  const errorMessage = state.error ? (
+    <p
+      ref={errorRef}
+      id={errorId}
+      role="alert"
+      tabIndex={-1}
+      className={cn(
+        "flex scroll-mt-40 items-start gap-2 rounded-lg border border-[#efc6bd] bg-destructive-soft font-semibold text-destructive",
+        compact ? "max-w-60 px-2.5 py-1.5 text-xs" : "px-3.5 py-3 text-sm",
+      )}
+    >
+      <AlertCircle aria-hidden="true" className={cn("shrink-0", compact ? "mt-px size-3.5" : "mt-0.5 size-4")} />
+      <span>{state.error}</span>
+    </p>
+  ) : null;
   const buttons = (
     <>
-      <Submit label={submitLabel} variant={variant} compact={compact} danger={danger && !confirm} />
+      <Submit label={submitLabel} icon={icon} variant={variant} compact={compact} danger={danger && !confirm} />
       {cancel ? <CancelButton onCancel={cancel} /> : null}
       {secondary}
     </>
@@ -84,6 +109,8 @@ export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, c
   return (
     <form
       ref={formRef}
+      id={id}
+      data-keeps-unsaved={keepsUnsaved ? "" : undefined}
       action={formAction}
       className={cn(compact ? "flex flex-col items-end gap-1.5" : "space-y-4", className)}
       aria-describedby={state.error ? errorId : undefined}
@@ -100,34 +127,19 @@ export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, c
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {onPending ? <ReportPending onPending={onPending} /> : null}
+      {external ? errorMessage : null}
       <Values.Provider value={state.values ?? null}>
         <ErrorText.Provider value={state.error ?? null}>
           <Fields>{children}</Fields>
         </ErrorText.Provider>
       </Values.Provider>
-      {state.error ? (
-        <p
-          id={errorId}
-          role="alert"
-          className={cn(
-            "flex items-start gap-2 rounded-lg border border-[#efc6bd] bg-destructive-soft font-semibold text-destructive",
-            compact ? "max-w-60 px-2.5 py-1.5 text-xs" : "px-3.5 py-3 text-sm",
-          )}
-        >
-          <AlertCircle aria-hidden="true" className={cn("shrink-0", compact ? "mt-px size-3.5" : "mt-0.5 size-4")} />
-          <span>{state.error}</span>
-        </p>
-      ) : null}
+      {external ? null : errorMessage}
       {state.link ? <OneTimeLink link={state.link} note={state.linkNote} /> : null}
-      {sticky ? (
-        <div className="sticky bottom-[calc(var(--ad-bar-h)+env(safe-area-inset-bottom,0px))] z-10 -mx-4 flex flex-wrap items-center gap-2 border-t bg-card/95 px-4 py-3 supports-[backdrop-filter]:backdrop-blur-sm lg:bottom-0 lg:mx-0 lg:rounded-xl lg:border lg:shadow-raised">
-          {barNote ? <div className="mr-auto min-w-0 text-sm text-muted-foreground">{barNote}</div> : null}
-          {buttons}
-        </div>
-      ) : cancel || secondary ? (
+      {external ? null : cancel || secondary ? (
         <div className="flex flex-wrap gap-2">{buttons}</div>
       ) : (
-        <Submit label={submitLabel} variant={variant} compact={compact} danger={danger && !confirm} />
+        <Submit label={submitLabel} icon={icon} variant={variant} compact={compact} danger={danger && !confirm} />
       )}
       {confirm ? (
         <AlertDialog open={asking} onOpenChange={setAsking}>
@@ -176,8 +188,22 @@ function Fields({ children }: { children?: React.ReactNode }) {
   );
 }
 
-function Submit({ label, variant, compact, danger }: { label: string; variant: "primary" | "secondary"; compact: boolean; danger: boolean }) {
+/** Tells a submit button outside the form that the action is running. */
+function ReportPending({ onPending }: { onPending: (pending: boolean) => void }) {
   const { pending } = useFormStatus();
+  useEffect(() => onPending(pending), [pending, onPending]);
+  return null;
+}
+
+function Submit({ label, icon, variant, compact, danger }: { label: string; icon?: React.ReactNode; variant: "primary" | "secondary"; compact: boolean; danger: boolean }) {
+  const { pending } = useFormStatus();
+  if (icon) {
+    return (
+      <Button type="submit" disabled={pending} aria-disabled={pending} aria-label={label} title={label} variant="ghost" size="icon-sm" className={danger ? "text-destructive" : undefined}>
+        {icon}
+      </Button>
+    );
+  }
   return (
     <Button type="submit" disabled={pending} aria-disabled={pending} variant={danger ? "destructive" : variant === "primary" ? "default" : "outline"} size={compact ? "sm" : "default"}>
       {pending ? "Saving…" : label}
@@ -388,5 +414,5 @@ export function CellInput({
   disabled?: boolean;
 }) {
   const value = useValue(name, defaultValue);
-  return <input type="text" name={name} aria-label={label} inputMode={inputMode} autoComplete="off" defaultValue={value} disabled={disabled} className={cn(inputClass, "h-9 w-20 px-2 text-right tabular-nums")} />;
+  return <input type="text" name={name} aria-label={label} inputMode={inputMode} autoComplete="off" defaultValue={value} disabled={disabled} className={cn(inputClass, "h-11 w-20 px-2 text-right tabular-nums lg:h-9")} />;
 }

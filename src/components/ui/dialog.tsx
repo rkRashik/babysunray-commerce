@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
-import { usePortalContainer } from "./portal";
+import { usePortalContainer, useReturnFocus } from "./portal";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -16,6 +16,7 @@ export function DialogOverlay({ className, ...props }: React.ComponentProps<type
 /** A centred dialog: focus moves in and is trapped, Escape and Close dismiss it, focus returns to what opened it. */
 export function DialogContent({ className, children, showClose = true, animate = true, ...props }: React.ComponentProps<typeof DialogPrimitive.Content> & { showClose?: boolean; animate?: boolean }) {
   const container = usePortalContainer();
+  const focus = useReturnFocus(props);
   return (
     <DialogPrimitive.Portal container={container}>
       <DialogOverlay />
@@ -26,6 +27,7 @@ export function DialogContent({ className, children, showClose = true, animate =
           className,
         )}
         {...props}
+        {...focus}
       >
         {children}
         {showClose ? (

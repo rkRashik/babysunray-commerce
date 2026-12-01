@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { Input, Label } from "@/components/ui/input";
 import { suggestSlugAction } from "../../actions";
 
 /**
- * The product's web address, under an "advanced" disclosure. It follows the product name (a free address is asked from the
+ * The product's web address. It follows the product name (a free address is asked from the
  * server a moment after typing stops) until the Owner edits it by hand; left empty, the server makes one from the name anyway.
  */
 export function SlugField() {
@@ -40,17 +39,14 @@ export function SlugField() {
   }, []);
 
   return (
-    <details className="group rounded-lg border bg-muted/40 px-4 py-3 open:bg-card">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
-        <span>
-          Web address (advanced) <span className="font-normal text-muted-foreground">· {slug || "made from the name"}</span>
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="block">
+        Web address
+      </Label>
+      <div className="relative">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground">
+          /
         </span>
-      </summary>
-      <div className="mt-3 space-y-1.5">
-        <Label htmlFor={id} className="block">
-          Slug
-        </Label>
         <Input
           ref={input}
           id={id}
@@ -59,17 +55,18 @@ export function SlugField() {
           maxLength={100}
           autoComplete="off"
           spellCheck={false}
-          className="max-w-xl font-mono"
+          className="pl-6"
+          placeholder="made from the name"
           aria-describedby={`${id}-hint`}
           onChange={(event) => {
             touched.current = true;
             setSlug(event.target.value);
           }}
         />
-        <p id={`${id}-hint`} className="text-[0.8125rem] text-muted-foreground">
-          Suggested from the name and checked for a free address. Lowercase letters, digits and single hyphens, for example cotton-romper. It cannot be changed after the product is created.
-        </p>
       </div>
-    </details>
+      <p id={`${id}-hint`} className="text-[0.8125rem] text-muted-foreground">
+        Made from the name. It cannot be changed after the product is created.
+      </p>
+    </div>
   );
 }

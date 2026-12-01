@@ -92,7 +92,7 @@ test("every storefront, tracking and Admin route loads cleanly on a desktop and 
   const shopBase = "/admin/storefront-preview";
   const routes = [
     "/admin", "/admin/dashboard", "/admin/orders", "/admin/orders/new", orderPath, "/admin/products/new", `/admin/products/${productId}`,
-    `/admin/products/${productId}/edit`, `/admin/products/${productId}/measurements`, `/admin/products/${productId}/photos`, `/admin/variants/${variantId}/edit`,
+    `/admin/products/${productId}/edit`, `/admin/products/${productId}/measurements`, `/admin/products/${productId}/photos`, `/admin/products/${productId}/variants`, `/admin/products/${productId}/fabric`, `/admin/products/${productId}/publish`, "/admin/awaiting-stock", `/admin/variants/${variantId}/edit`,
     `/admin/skus/${sku}`, "/admin/import", "/admin/catalogue-preparation", "/admin/product-reviews", "/admin/categories", "/admin/settings/delivery",
     "/admin/reports", "/admin/stock-counts", "/admin/exports", "/admin/media-health", "/admin/policies", "/admin/launch-readiness",
     "/admin/print/picking", "/admin/print/cod", "/admin/acceptance", "/admin/onboarding", "/admin/settings/store", "/admin/settings/publication", "/admin/settings/security", shopBase,

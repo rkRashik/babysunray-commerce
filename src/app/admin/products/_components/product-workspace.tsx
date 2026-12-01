@@ -1,174 +1,205 @@
 import { randomUUID } from "node:crypto";
-import { ArrowRight, Check, Eye, ImageOff } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CircleDashed, Eye, ImageOff, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Scale } from "@/components/ui/scale";
 import { cn } from "@/lib/utils";
 import { roleHasPermission } from "@/modules/auth/permissions";
 import type { Principal } from "@/modules/auth/principal";
 import { archiveProductAction } from "../../actions";
 import { AdminShell, productTitle } from "../../_components/shell";
-import { bdt } from "../../orders/_components/labels";
-import { nextStep, publishProgress, SECTIONS, sectionHref, type SectionKey, sectionState, type Workspace } from "../_lib/workspace";
+import { HeaderSave, UnsavedProvider } from "../../_components/unsaved";
+import { publishProgress, SECTIONS, sectionHref, type SectionKey, sectionNote, sectionState, type Workspace } from "../_lib/workspace";
 import { ProductMenu } from "./product-menu";
 
-const STATUS = { draft: { tone: "warning", label: "Draft", note: "Not shown to customers" }, published: { tone: "success", label: "Published", note: "In the shop" }, archived: { tone: "neutral", label: "Archived", note: "In your records only" } } as const;
-
+const STATUS = { draft: { tone: "neutral", label: "Draft" }, published: { tone: "success", label: "Published" }, archived: { tone: "outline", label: "Archived" } } as const;
 
 /**
- * The product workspace: one frame around every section of one product. A header that says what the product is and how
- * far it is from the shop (sticky on a desktop), the sections as real pages in working order (a vertical rail on a
- * desktop, a scrolling strip on a phone) each with its own state, and the section's work beside them.
+ * The product workspace: one frame around every section of one product. A sticky header says what is being edited, whether
+ * customers see it and what is not saved; the sections are real pages, listed beside the work on a wide screen. On a smaller
+ * screen the overview is that list and each section has a link back to it.
  */
 export function ProductWorkspace({ w, section, principal, notice, children }: { w: Workspace; section: SectionKey; principal: Principal; notice?: string; children: React.ReactNode }) {
   const { product } = w;
   const { title, lang } = productTitle(product);
   const status = STATUS[product.status];
   const progress = publishProgress(w);
-  const next = nextStep(w);
   const canWrite = roleHasPermission(principal.role, "catalog:write");
   const preview = roleHasPermission(principal.role, "storefront:preview");
   const cover = product.media[0];
-  const active = product.variants.filter((v) => v.status === "active");
-  const prices = active.map((v) => v.pricePaisa);
-  const priceText = prices.length ? (Math.min(...prices) === Math.max(...prices) ? bdt(prices[0]) : `${bdt(Math.min(...prices))} – ${bdt(Math.max(...prices))}`) : "No price yet";
   const sectionLabel = SECTIONS.find((s) => s.key === section)!.label;
-  const states = Object.fromEntries(SECTIONS.map((s) => [s.key, sectionState(s.key, w)]));
   const shopHref = product.status === "published" ? `/en/products/${product.slug}` : null;
+  const overview = section === "overview";
 
   return (
-    <AdminShell title={section === "overview" ? title : sectionLabel} titleLang={section === "overview" ? lang : undefined} design="new" header={false} notice={notice} current="products" breadcrumbs={section === "overview" ? [{ href: "/admin", label: "Products" }] : [{ href: "/admin", label: "Products" }, { href: `/admin/products/${product.id}`, label: title, lang }]}>
-      <div className="-mx-4 -mt-5 lg:-mx-8 lg:-mt-7">
-        {/* The product's header: what it is, whether customers see it, how far it is from the shop, and the next action. */}
-        <header className="border-b bg-card px-4 py-4 lg:sticky lg:top-14 lg:z-10 lg:px-8" data-testid="product-header">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link href={sectionHref(product.id, "photos")} className="relative block size-14 shrink-0 overflow-hidden rounded-lg border bg-muted lg:size-16" aria-label={cover ? "Photos" : "Add photos"}>
+    <AdminShell
+      title={overview ? title : sectionLabel}
+      titleLang={overview ? lang : undefined}
+      design="new"
+      header={false}
+      notice={notice}
+      current="products"
+      breadcrumbs={overview ? [{ href: "/admin", label: "Products" }] : [{ href: "/admin", label: "Products" }, { href: `/admin/products/${product.id}`, label: title, lang }]}
+    >
+      <UnsavedProvider>
+        <div className="group/ws -mx-4 -mt-5 [--ws-top:3.5rem] lg:-mx-8 lg:-mt-7">
+          <header className="sticky top-(--ws-top) z-10 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b bg-background px-4 py-2.5 lg:px-8 lg:py-3" data-testid="product-header">
+            <Button asChild variant="outline" size="icon" className="shrink-0">
+              <Link href={overview ? "/admin" : sectionHref(product.id, "overview")} aria-label={overview ? "Back to products" : "Back to the product overview"}>
+                <ArrowLeft aria-hidden="true" />
+              </Link>
+            </Button>
+            <span className="hidden size-11 shrink-0 overflow-hidden rounded-lg border bg-muted sm:block">
               {cover ? (
-                // Private photos come from the Owner-only media route; Next.js image optimisation would fetch them without the session.
+                // Private photos come from the signed-in media route; Next.js image optimisation would fetch them without the session.
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/admin/media/${cover.id}?w=320`} alt="" className="size-full object-cover" />
               ) : (
                 <span className="flex size-full items-center justify-center text-muted-foreground">
-                  <ImageOff aria-hidden="true" className="size-5" />
+                  <ImageOff aria-hidden="true" className="size-4.5" />
                 </span>
               )}
-            </Link>
-            <div className="min-w-0 flex-1 basis-64">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h1 lang={lang} className="text-xl leading-tight font-semibold tracking-[-0.015em] text-balance lg:text-[1.375rem]">
-                  {title}
-                </h1>
-                <span className="flex items-center gap-2" data-testid="product-status">
-                  <Badge tone={status.tone} dot>
-                    {status.label}
-                  </Badge>
-                  <span className="text-[0.8125rem] text-muted-foreground">{status.note}</span>
+            </span>
+            <div className="min-w-0 flex-1 basis-40">
+              <h1 lang={lang} className="text-base leading-tight font-semibold break-words lg:text-xl">
+                {title}
+              </h1>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[0.8125rem] text-muted-foreground">
+                <span data-testid="product-status">
+                  <Badge tone={status.tone}>{status.label}</Badge>
                 </span>
-              </div>
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-muted-foreground">
-                {product.nameBn && product.nameEn ? <span lang="bn">{product.nameBn}</span> : null}
-                <span className="tabular-nums">{priceText}</span>
-                <span>
-                  {active.length} {active.length === 1 ? "variant" : "variants"}
-                </span>
+                {product.nameBn && product.nameEn ? (
+                  <span lang="bn" className="max-sm:hidden">
+                    {product.nameBn}
+                  </span>
+                ) : null}
+                {product.status === "draft" ? (
+                  <span className="whitespace-nowrap tabular-nums" data-testid="publish-progress">
+                    {progress.done} of {progress.total} ready
+                  </span>
+                ) : null}
               </p>
             </div>
-            {product.status === "draft" ? (
-              <div className="w-full min-w-48 sm:w-56" data-testid="publish-progress">
-                <p className="flex items-baseline justify-between text-[0.8125rem]">
-                  <span className="font-semibold">Ready to publish</span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {progress.done} of {progress.total}
-                  </span>
-                </p>
-                <Scale done={progress.done} total={progress.total} className="mt-1.5" />
-              </div>
-            ) : null}
-            <div className="flex items-center gap-2">
+            <HeaderSave />
+            <div className="flex items-center gap-2 max-sm:order-first max-sm:ml-auto max-sm:hidden">
               {preview ? (
                 <Button asChild variant="outline">
                   <Link href={`/admin/storefront-preview/en/products/${product.slug}`}>
                     <Eye aria-hidden="true" />
-                    <span className="max-sm:sr-only">Preview</span>
+                    Preview
                   </Link>
                 </Button>
               ) : null}
-              {next && canWrite && next.key !== section ? (
-                <Button asChild>
-                  <Link href={sectionHref(product.id, next.key)}>
-                    {next.key === "publish" ? "Review and publish" : `Next: ${SECTIONS.find((s) => s.key === next.key)!.label}`}
-                    <ArrowRight aria-hidden="true" />
-                  </Link>
-                </Button>
-              ) : null}
-              <ProductMenu productId={product.id} shopHref={shopHref} archive={product.status === "draft" && canWrite ? { action: archiveProductAction, idempotencyKey: randomUUID() } : null} />
+              <ProductMenu productId={product.id} shopHref={shopHref} previewHref={null} archive={product.status === "draft" && canWrite ? { action: archiveProductAction, idempotencyKey: randomUUID() } : null} />
+            </div>
+            {overview ? (
+              <div className="sm:hidden">
+                <ProductMenu
+                  productId={product.id}
+                  shopHref={shopHref}
+                  previewHref={preview ? `/admin/storefront-preview/en/products/${product.slug}` : null}
+                  archive={product.status === "draft" && canWrite ? { action: archiveProductAction, idempotencyKey: randomUUID() } : null}
+                />
+              </div>
+            ) : null}
+          </header>
+
+          <div className="px-4 pt-5 lg:px-8 lg:pt-6 min-[1200px]:grid min-[1200px]:grid-cols-[14rem_minmax(0,1fr)] min-[1200px]:gap-7">
+            <SectionNav w={w} section={section} canWrite={canWrite} className="hidden min-[1200px]:block" />
+            {/* Deep links and focus stop below the two sticky bars. */}
+            <div className="min-w-0 max-w-[66rem] space-y-5 [&_:is(input,select,textarea,button,h2,section)]:scroll-mt-44">
+              {overview ? (
+                <SectionNav w={w} section={section} canWrite={canWrite} className="min-[1200px]:hidden" list />
+              ) : (
+                <Link href={sectionHref(product.id, "overview")} className="-my-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground no-underline hover:text-foreground min-[1200px]:hidden">
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                  Overview
+                </Link>
+              )}
+              {children}
             </div>
           </div>
-        </header>
-
-        <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16.5rem_minmax(0,1fr)]">
-          <SectionNav productId={product.id} section={section} states={states} />
-          <div className="min-w-0 px-4 pt-5 lg:px-8 lg:pt-7">{children}</div>
         </div>
-      </div>
+      </UnsavedProvider>
     </AdminShell>
   );
 }
 
-/**
- * The sections as a growth chart: a measured line down the side with a mark at each section, filled in amber once the
- * section is complete. On a phone, the same sections as a strip under the header.
- */
-function SectionNav({ productId, section, states }: { productId: string; section: SectionKey; states: Record<string, ReturnType<typeof sectionState>> }) {
-  const note = (key: SectionKey) => {
-    const s = states[key];
-    if (s.state === "done") return key === "publish" ? "Reviewed" : "Complete";
-    if (s.state === "todo") return key === "publish" ? "Not reviewed" : `${s.missing} needed`;
-    if (s.state === "optional") return "Optional left";
-    return null;
-  };
+/** The sections a role can open, each with where it stands. Beside the work on a wide screen; as rows (`list`) on the overview of a smaller one. */
+function SectionNav({ w, section, canWrite, className, list = false }: { w: Workspace; section: SectionKey; canWrite: boolean; className?: string; list?: boolean }) {
   return (
-    <nav aria-label="Product sections" className="border-b bg-background lg:border-r lg:border-b-0 lg:bg-transparent">
-      <ol className="flex gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] max-lg:[mask-image:linear-gradient(to_right,black_85%,transparent)] lg:sticky lg:top-40 lg:flex-col lg:gap-0 lg:overflow-visible lg:px-0 lg:py-6">
-        {SECTIONS.map((s) => {
-          const st = states[s.key];
+    <nav aria-label="Product sections" className={cn(list ? "overflow-hidden rounded-xl border bg-card" : "", className)}>
+      <ol className={list ? "divide-y" : "sticky top-36 space-y-0.5"}>
+        {SECTIONS.filter((s) => (canWrite || !s.writes) && !(list && s.key === "overview")).map((s) => {
+          const { state } = sectionState(s.key, w);
+          const waiting = s.key === "variants" && w.awaiting.size > 0;
           const current = s.key === section;
+          const word = waiting ? "stock awaited" : state === "done" ? "complete" : state === "todo" ? "to do" : state === "optional" ? "optional left" : null;
           return (
-            <li key={s.key} className="relative shrink-0 lg:pl-8" data-state={st.state}>
-              {/* The rail: one line, a mark at each section; the marks carry the state (desktop). */}
-              <span aria-hidden="true" className="absolute top-0 bottom-0 left-[1.0625rem] hidden w-px bg-[#d9d3ca] lg:block" />
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute top-1/2 left-[0.6875rem] hidden size-3.5 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-background lg:flex",
-                  st.state === "done" ? "border-tape bg-tape text-white" : st.state === "todo" ? "border-tape-strong" : "border-[#cfc7bc]",
-                  current && "ring-4 ring-tape/20",
-                )}
-              >
-                {st.state === "done" ? <Check className="size-2.5" strokeWidth={3.5} /> : null}
-              </span>
+            <li key={s.key} data-state={state}>
               <Link
-                href={sectionHref(productId, s.key)}
+                href={sectionHref(w.product.id, s.key)}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-foreground lg:mr-4 lg:h-auto lg:flex-col lg:items-start lg:gap-0 lg:py-2.5",
-                  current && "bg-card font-semibold text-foreground shadow-panel ring-1 ring-border lg:bg-card",
+                  "grid grid-cols-[1.125rem_minmax(0,1fr)_auto] items-center gap-x-2.5 text-foreground no-underline transition-colors duration-150 hover:bg-accent",
+                  list ? "min-h-14 px-4 py-2.5" : "rounded-lg px-2.5 py-2",
+                  current && "bg-card ring-1 ring-border hover:bg-card",
                 )}
               >
-                <span className={cn("size-1.5 shrink-0 rounded-full lg:hidden", st.state === "done" ? "bg-tape" : st.state === "todo" ? "bg-tape-strong ring-2 ring-tape/25" : "bg-[#cfc7bc]", st.state === "none" && "hidden")} aria-hidden="true" />
-                <span>{s.label}</span>
-                {note(s.key) ? (
-                  <span className={cn("text-xs font-normal max-lg:sr-only", st.state === "todo" ? "text-[#7a4a17]" : "text-muted-foreground")}>
-                    <span className="lg:hidden">, </span>
-                    {note(s.key)}
+                <span aria-hidden="true" className="flex justify-center">
+                  {waiting ? (
+                    <TriangleAlert className="size-4 text-warning" />
+                  ) : state === "done" ? (
+                    <Check className="size-4 text-success" strokeWidth={2.25} />
+                  ) : state === "none" ? (
+                    <span className="size-2 rounded-full bg-primary" />
+                  ) : (
+                    <CircleDashed className="size-4 text-muted-foreground" />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{s.label}</span>
+                  {/* These numbers were read before a receipt whose outcome is not known yet. */}
+                  <span className={cn("block text-xs text-muted-foreground", s.key === "variants" && "group-has-data-[unconfirmed]/ws:invisible")}>
+                    {sectionNote(s.key, w)}
+                    {word ? <span className="sr-only">, {word}</span> : null}
                   </span>
-                ) : null}
+                </span>
+                {list ? <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" /> : null}
               </Link>
             </li>
           );
         })}
       </ol>
     </nav>
+  );
+}
+
+/** A section's heading, its one fact, and its action. */
+export function SectionHeading({ title, note, children }: { title: string; note?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h2 className="text-xl font-semibold tracking-[-0.01em]">{title}</h2>
+        {note ? <p className="mt-0.5 text-[0.8125rem] text-muted-foreground group-has-data-[unconfirmed]/ws:invisible">{note}</p> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** A work surface. */
+export function Surface({ className, ...props }: React.ComponentProps<"section">) {
+  return <section className={cn("min-w-0 rounded-xl border bg-card", className)} {...props} />;
+}
+
+export function SurfaceHead({ id, title, children }: { id: string; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 pt-4 pb-3">
+      <h3 id={id} className="text-[0.9375rem] font-semibold">
+        {title}
+      </h3>
+      {children}
+    </div>
   );
 }

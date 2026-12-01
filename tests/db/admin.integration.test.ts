@@ -106,12 +106,12 @@ describe("Admin access", () => {
     const key = randomUUID();
     const attempts: [Action, Record<string, string>][] = [
       [actions.createProductAction, { idempotencyKey: key, slug: "offanon-x", nameEn: "X" }],
-      [actions.createVariantAction, { idempotencyKey: key, productId: product.id, sku: "OFFANON-X", priceTaka: "1" }],
       [actions.archiveProductAction, { idempotencyKey: key, productId: product.id }],
       [actions.deactivateVariantAction, { idempotencyKey: key, variantId: variant.id }],
       [actions.receiveStockAction, { idempotencyKey: key, sku: variant.sku, quantity: "1" }],
       [actions.adjustStockAction, { idempotencyKey: key, sku: variant.sku, direction: "add", units: "1", reason: "x" }],
-      [actions.updateProductAction, { idempotencyKey: key, productId: product.id, version: "1", nameEn: "Anonymous edit" }],
+      [actions.updateDetailsAction, { idempotencyKey: key, productId: product.id, version: "1", nameEn: "Anonymous edit" }],
+      [actions.updateFabricAction, { idempotencyKey: key, productId: product.id, version: "1", fabricEn: "Anonymous edit" }],
       [actions.updateVariantAction, { idempotencyKey: key, variantId: variant.id, version: "1", priceTaka: "1" }],
     ];
     for (const [action, fields] of attempts) expect(await submit(action, fields)).toEqual({ redirect: "/admin/login" });
@@ -186,7 +186,8 @@ describe("stock forms", () => {
       const { state: answer } = await withFailingInserts(pool, "stock_movements", () =>
         submit(actions.adjustStockAction, { idempotencyKey: randomUUID(), sku: variant.sku, direction: "remove", units: "1", reason: "Recount" }),
       );
-      expect(answer?.error).toBe("Something went wrong and nothing was saved. Please try again.");
+      // For stock, an unexpected error never claims that nothing was recorded.
+      expect(answer?.error).toMatch(/could not confirm.*never counted twice/);
     } finally {
       spy.mockRestore();
     }
@@ -195,7 +196,7 @@ describe("stock forms", () => {
 });
 
 describe("catalogue forms", () => {
-  it("creates a draft product once per form key, then a variant priced in Taka (stored as paisa)", async () => {
+  it("creates a draft product once per form key", async () => {
     const fields = { idempotencyKey: randomUUID(), slug: "admin-romper", nameEn: "Romper", nameBn: "রম্পার", descriptionEn: "", descriptionBn: "নরম" };
     const created = await submit(actions.createProductAction, fields);
     expect(created.redirect).toMatch(/^\/admin\/products\/[0-9a-f-]{36}\?done=created$/);
@@ -204,14 +205,6 @@ describe("catalogue forms", () => {
     const { rows } = await pool.query("select status, name_bn, description_en, description_bn from products where id = $1", [productId]);
     expect(rows).toEqual([{ status: "draft", name_bn: "রম্পার", description_en: null, description_bn: "নরম" }]);
 
-    const variant = { idempotencyKey: randomUUID(), productId, sku: "admin-rmp-01", size: "0-3M", colour: "", priceTaka: "450.50" };
-    expect(await submit(actions.createVariantAction, variant)).toEqual({ redirect: `/admin/products/${productId}/variants?done=variant` });
-    const { rows: saved } = await pool.query("select sku, price_paisa, colour from variants where product_id = $1", [productId]);
-    expect(saved).toEqual([{ sku: "ADMIN-RMP-01", price_paisa: "45050", colour: null }]);
-    expect((await submit(actions.createVariantAction, { ...variant, idempotencyKey: randomUUID() })).state?.error).toBe("A variant with this SKU already exists.");
-    for (const priceTaka of ["", "0", "-1", "1.234", "abc"]) {
-      expect((await submit(actions.createVariantAction, { ...variant, idempotencyKey: randomUUID(), sku: "ADMIN-RMP-02", priceTaka })).state?.error).toMatch(/^Price \(BDT\) (must|is) /);
-    }
     expect((await submit(actions.createProductAction, { ...fields, idempotencyKey: randomUUID() })).state?.error).toBe("A product with this slug already exists.");
     expect((await submit(actions.createProductAction, { idempotencyKey: randomUUID(), slug: "admin-noname" })).state?.error).toMatch(/needs a name/);
   });
@@ -234,16 +227,29 @@ describe("edit forms", () => {
   it("saves a draft product's text, keeps Bangla exactly, clears emptied fields, and runs once per form key", async () => {
     const { product } = await createTestVariant(db, "offedit");
     const fields = { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: "  Edited Romper ", nameBn: "নতুন রম্পার", descriptionEn: "", descriptionBn: "নরম সুতি" };
-    expect(await submit(actions.updateProductAction, fields)).toEqual({ redirect: `/admin/products/${product.id}?done=updated` });
-    expect(await submit(actions.updateProductAction, fields)).toEqual({ redirect: `/admin/products/${product.id}?done=updated` });
+    expect(await submit(actions.updateDetailsAction, fields)).toEqual({ redirect: `/admin/products/${product.id}/edit?done=updated` });
+    expect(await submit(actions.updateDetailsAction, fields)).toEqual({ redirect: `/admin/products/${product.id}/edit?done=updated` });
     const { rows } = await pool.query("select slug, name_en, name_bn, description_en, description_bn, version from products where id = $1", [product.id]);
     expect(rows).toEqual([{ slug: product.slug, name_en: "Edited Romper", name_bn: "নতুন রম্পার", description_en: null, description_bn: "নরম সুতি", version: 2 }]);
   });
 
+  it("each section saves only its own fields: details leave the fabric and its confirmation, fabric leaves the details", async () => {
+    const { product } = await createTestVariant(db, "offsect");
+    const base = { productId: product.id };
+    expect(await submit(actions.updateFabricAction, { ...base, idempotencyKey: randomUUID(), version: "1", fabricEn: "Cotton", fabricBn: "সুতি", careEn: "Wash cold", careBn: "", fabricConfirmed: "on" })).toEqual({
+      redirect: `/admin/products/${product.id}/fabric?done=fabric-saved`,
+    });
+    await submit(actions.updateDetailsAction, { ...base, idempotencyKey: randomUUID(), version: "2", nameEn: "Section Romper", nameBn: "রম্পার", featured: "on" });
+    const read = async () => (await pool.query("select name_en, fabric_en, fabric_bn, care_en, care_bn, featured, fabric_confirmed_at is not null as confirmed from products where id = $1", [product.id])).rows[0];
+    expect(await read()).toEqual({ name_en: "Section Romper", fabric_en: "Cotton", fabric_bn: "সুতি", care_en: "Wash cold", care_bn: null, featured: true, confirmed: true });
+    await submit(actions.updateFabricAction, { ...base, idempotencyKey: randomUUID(), version: "3", fabricEn: "Cotton voile", fabricBn: "সুতি", careEn: "", careBn: "" });
+    expect(await read()).toEqual({ name_en: "Section Romper", fabric_en: "Cotton voile", fabric_bn: "সুতি", care_en: null, care_bn: null, featured: true, confirmed: false });
+  });
+
   it("refuses a stale form with a reload message and keeps what was typed", async () => {
     const { product } = await createTestVariant(db, "offstale");
-    await submit(actions.updateProductAction, { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: "First tab" });
-    const { state: answer } = await submit(actions.updateProductAction, { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: "Second tab", nameBn: "দ্বিতীয়" });
+    await submit(actions.updateDetailsAction, { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: "First tab" });
+    const { state: answer } = await submit(actions.updateDetailsAction, { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: "Second tab", nameBn: "দ্বিতীয়" });
     expect(answer?.error).toMatch(/changed after you loaded it\. Reload it/);
     expect(answer?.values).toMatchObject({ nameEn: "Second tab", nameBn: "দ্বিতীয়" });
     expect((await pool.query("select name_en from products where id = $1", [product.id])).rows[0].name_en).toBe("First tab");
@@ -251,10 +257,10 @@ describe("edit forms", () => {
 
   it("refuses removing both names and editing an archived product", async () => {
     const { product } = await createTestVariant(db, "offnoname");
-    const both = await submit(actions.updateProductAction, { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: " ", nameBn: "" });
+    const both = await submit(actions.updateDetailsAction, { idempotencyKey: randomUUID(), productId: product.id, version: "1", nameEn: " ", nameBn: "" });
     expect(both.state?.error).toBe("A product needs a name in English or Bangla.");
     await submit(actions.archiveProductAction, { idempotencyKey: randomUUID(), productId: product.id });
-    const archived = await submit(actions.updateProductAction, { idempotencyKey: randomUUID(), productId: product.id, version: "2", nameEn: "Revived" });
+    const archived = await submit(actions.updateDetailsAction, { idempotencyKey: randomUUID(), productId: product.id, version: "2", nameEn: "Revived" });
     expect(archived.state?.error).toBe("Only a draft product can be edited (this one is archived or published).");
   });
 

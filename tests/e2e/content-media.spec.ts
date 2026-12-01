@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
-import { clearSignInLimits, openPanel, productOf, seedSku, signIn, submitAndWait, testDatabase, uniqueName, acceptConfirmations } from "./support";
+import { clearSignInLimits, headerSave, openPanel, openSection, productOf, seedSku, signIn, submitAndWait, testDatabase, uniqueName, acceptConfirmations } from "./support";
 
 // Product content and photos in a real browser against the real server: bilingual content with the fabric
 // confirmation, the size chart in centimetres, the advisory readiness checklist, categories, and fictional
@@ -20,7 +20,7 @@ const met = (page: import("@playwright/test").Page, id: string) => page.getByTes
 test("bilingual content, a confirmed fabric statement, a category and a size chart, with the readiness checklist", async ({ page }) => {
   const sku = await seedSku(2);
   const product = await productOf(sku);
-  await page.goto(`/admin/products/${product.id}`);
+  await page.goto(`/admin/products/${product.id}/publish`);
   await expect(page.getByTestId("readiness")).toContainText("Needed");
   await expect(met(page, "name")).toHaveAttribute("data-met", "false");
   await expect(met(page, "name")).toContainText("Missing: Bangla.");
@@ -38,40 +38,44 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
 
   await page.goto(`/admin/products/${product.id}/edit`);
   await page.getByLabel("Description (English)").fill("A fictional romper for the browser test.");
-  await page.getByLabel("Fabric (English)").fill("Fictional fabric statement for testing");
-  await page.getByLabel("Care instructions (English)").fill("Fictional care text");
   await page.getByLabel("Name (Bangla)").fill("কাল্পনিক রম্পার");
   await page.getByLabel("Description (Bangla)").fill("ব্রাউজার পরীক্ষার জন্য একটি কাল্পনিক রম্পার।");
+  await page.getByLabel("Category").selectOption({ label: "Fictional sets" });
+  await page.getByLabel(/^Featured/).check();
+  await submitAndWait(page, headerSave(page));
+  await expect(page.getByRole("status")).toHaveText("Name and description saved.");
+  await openSection(page, "Fabric and care");
+  await page.getByLabel("Fabric (English)").fill("Fictional fabric statement for testing");
+  await page.getByLabel("Care instructions (English)").fill("Fictional care text");
   await page.getByLabel("Fabric (Bangla)").fill("পরীক্ষার জন্য কাল্পনিক কাপড়ের বিবরণ");
   await page.getByLabel("Care instructions (Bangla)").fill("কাল্পনিক যত্নের নির্দেশনা");
   await page.getByLabel(/I confirm the fabric statement/).check();
-  await page.getByLabel("Category").selectOption({ label: "Fictional sets" });
-  await page.getByLabel(/^Featured/).check();
-  await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
-  await expect(page.getByRole("status")).toHaveText("Product details saved.");
-  await expect(page).toHaveURL(new RegExp(`/admin/products/${product.id}$`));
-  await expect(page.getByTestId("fabric-confirmation")).toContainText("Confirmed by you");
+  await submitAndWait(page, headerSave(page));
+  await expect(page.getByTestId("fabric-confirmation")).toContainText("Fabric confirmed");
+  await openSection(page, "Review and publish");
   for (const id of ["name", "description", "fabric", "care", "category"]) await expect(met(page, id), id).toHaveAttribute("data-met", "true");
   await expect(met(page, "measurements")).toHaveAttribute("data-met", "false");
   await expect(page.locator("main")).toContainText("কাল্পনিক রম্পার");
 
   // Changing the fabric text without confirming again withdraws the confirmation.
-  await page.goto(`/admin/products/${product.id}/edit`);
+  await page.goto(`/admin/products/${product.id}/fabric`);
   await page.getByLabel("Fabric (English)").fill("Changed fictional fabric statement");
   await page.getByLabel(/I confirm the fabric statement/).uncheck();
-  await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
-  await expect(page.getByTestId("fabric-confirmation")).toHaveText("Not confirmed");
+  await submitAndWait(page, headerSave(page));
+  await expect(page.getByTestId("fabric-confirmation")).toContainText("Fabric not confirmed");
+  await openSection(page, "Review and publish");
   await expect(met(page, "fabric")).toHaveAttribute("data-met", "false");
 
   await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Size chart/ }).click();
   await page.getByLabel("Chest (cm), size 0-3M", { exact: true }).fill("24.55");
   await page.getByLabel("Length (cm), size 0-3M", { exact: true }).fill("38");
-  await submitAndWait(page, page.getByRole("button", { name: "Save size chart" }));
+  await submitAndWait(page, headerSave(page));
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Chest for size 0-3M must be centimetres with at most one decimal");
   await expect(page.getByLabel("Length (cm), size 0-3M", { exact: true })).toHaveValue("38");
   await page.getByLabel("Chest (cm), size 0-3M", { exact: true }).fill("24.5");
-  await submitAndWait(page, page.getByRole("button", { name: "Save size chart" }));
+  await submitAndWait(page, headerSave(page));
   await expect(page.getByRole("status")).toHaveText("Size chart saved.");
+  await openSection(page, "Review and publish");
   await expect(met(page, "measurements")).toHaveAttribute("data-met", "true");
   await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Size chart/ }).click();
   await expect(page.getByLabel("Chest (cm), size 0-3M", { exact: true })).toHaveValue("24.5");
@@ -105,8 +109,9 @@ test("a missing category is created from the edit page without losing typed chan
   await expect(dialog).toBeHidden();
   await expect(page.getByLabel("Category", { exact: true })).toHaveValue(/[0-9a-f-]{36}/);
   await expect(page.getByLabel("Description (English)")).toHaveValue("Typed before the new category.");
-  await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
-  await expect(page.getByRole("status")).toHaveText("Product details saved.");
+  await submitAndWait(page, headerSave(page));
+  await expect(page.getByRole("status")).toHaveText("Name and description saved.");
+  await openSection(page, "Overview");
   await expect(page.getByTestId("product-glance")).toContainText("Fictional Inline Sets");
 
   await page.goto("/admin/categories");
@@ -127,7 +132,7 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   const sku = await seedSku(1);
   const product = await productOf(sku);
   await page.goto(`/admin/products/${product.id}/photos`);
-  const add = page.getByRole("region", { name: "Add a photo" });
+  const add = page.getByRole("region", { name: /^Add (a|the main) photo/ });
   await add.getByLabel(/^Photo/).setInputFiles({ name: "front.png", mimeType: "image/png", buffer: await photo(200) });
   await add.getByLabel("What the photo shows (English)").fill("Fictional romper, front");
   await add.getByRole("button", { name: "Upload photo" }).click();
@@ -146,8 +151,7 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   await add.getByRole("button", { name: "Upload photo" }).click();
   await expect(page.getByRole("status")).toHaveText("Photo uploaded.");
   const second = page.getByTestId("photo-1");
-  // Descriptions, replacing and removing wait behind each photo's "Edit photo" panel; the order buttons are always shown.
-  await second.getByText("Edit photo 2").click();
+  // Descriptions are beside the photo; replacing and removing wait behind each photo's own panel.
   await second.getByLabel("What the photo shows (English)").fill("Fictional romper, back");
   await second.getByLabel("What the photo shows (Bangla)").fill("কাল্পনিক রম্পার, পেছন");
   await submitAndWait(page, second.getByRole("button", { name: "Save descriptions" }));
@@ -158,7 +162,7 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   // Replace the second photo (now the front one): same place, same description, new file.
   const files = () => readdirSync(process.env.E2E_MEDIA_DIR!).filter((f) => f.endsWith(".png") || f.endsWith(".jpg") || f.endsWith(".webp"));
   const before = files().length;
-  await page.getByTestId("photo-1").getByText("Edit photo 2").click();
+  await page.getByTestId("photo-1").getByText("Replace or remove photo 2").click();
   await page.getByTestId("photo-1").getByLabel(/^New photo/).setInputFiles({ name: "front-2.png", mimeType: "image/png", buffer: await photo(10) });
   await page.getByTestId("photo-1").getByRole("button", { name: "Replace photo" }).click();
   await expect(page.getByRole("status")).toContainText("Photo replaced");
@@ -167,7 +171,7 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
 
   // Removing needs the tick as well as the dialog; the stored file goes with the record.
   const remove = page.getByTestId("photo-1");
-  await remove.getByText("Edit photo 2").click();
+  await remove.getByText("Replace or remove photo 2").click();
   await submitAndWait(page, remove.getByRole("button", { name: "Remove photo 2" }));
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Tick the box");
   await remove.getByLabel("Yes, remove photo 2 and delete its stored file").check();

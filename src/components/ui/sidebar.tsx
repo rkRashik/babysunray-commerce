@@ -72,7 +72,7 @@ export function Sidebar({ title, description, className, children }: { title: st
       <div aria-hidden="true" className="hidden w-(--sb-w) shrink-0 bg-sidebar transition-[width] duration-200 ease-snappy group-data-[sidebar=collapsed]/shell:w-(--sb-w-icon) motion-reduce:transition-none lg:block" />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden w-(--sb-w) flex-col overflow-hidden bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-snappy group-data-[sidebar=collapsed]/shell:w-(--sb-w-icon) motion-reduce:transition-none lg:flex",
+          "fixed inset-y-0 left-0 z-30 hidden w-(--sb-w) flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-snappy group-data-[sidebar=collapsed]/shell:w-(--sb-w-icon) motion-reduce:transition-none lg:flex",
           className,
         )}
       >
@@ -90,7 +90,7 @@ export function Sidebar({ title, description, className, children }: { title: st
                 opener.focus();
               }
             }}
-            className="w-[min(19rem,86vw)] border-r-0 bg-sidebar text-sidebar-foreground [&>button]:text-sidebar-muted [&>button:hover]:bg-sidebar-accent [&>button:hover]:text-white">
+            className="w-[min(19rem,86vw)] border-r-0 bg-sidebar text-sidebar-foreground [&>button]:text-sidebar-muted [&>button:hover]:bg-sidebar-accent [&>button:hover]:text-sidebar-accent-foreground">
             <SheetTitle className="sr-only">{title}</SheetTitle>
             {description ? <SheetDescription className="sr-only">{description}</SheetDescription> : null}
             <div className="flex min-h-0 flex-1 flex-col" data-mobile="true">
@@ -124,7 +124,7 @@ export function SidebarHeader({ className, ...props }: React.ComponentProps<"div
 }
 
 export function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto px-3 pb-3 [scrollbar-color:#5a4c42_transparent]", className)} {...props} />;
+  return <div className={cn("flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto px-3 pb-3 [scrollbar-color:#d3cec8_transparent]", className)} {...props} />;
 }
 
 export function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
@@ -135,7 +135,7 @@ export function SidebarGroupLabel({ className, ...props }: React.ComponentProps<
   return (
     <div
       className={cn(
-        "flex h-8 shrink-0 items-center px-2.5 text-xs font-semibold text-sidebar-muted transition-opacity duration-150 group-data-[sidebar=collapsed]/shell:lg:pointer-events-none group-data-[sidebar=collapsed]/shell:lg:opacity-0",
+        "flex h-8 shrink-0 items-center px-2.5 text-xs font-medium text-sidebar-muted transition-opacity duration-150 group-data-[sidebar=collapsed]/shell:lg:pointer-events-none group-data-[sidebar=collapsed]/shell:lg:opacity-0",
         className,
       )}
       {...props}
@@ -148,7 +148,7 @@ export function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">)
 }
 
 /**
- * A navigation link. The current page has a short amber tick at its left edge (the tape's mark) and a raised ground. When
+ * A navigation link. The current page has a raised neutral ground and an amber icon. When
  * the column is collapsed to icons, the label moves into a tooltip and stays the link's accessible name.
  */
 export function SidebarMenuButton({ asChild = false, isActive = false, label, icon, className, children, ...props }: React.ComponentProps<"a"> & { asChild?: boolean; isActive?: boolean; label: string; icon: React.ReactNode }) {
@@ -159,9 +159,9 @@ export function SidebarMenuButton({ asChild = false, isActive = false, label, ic
       data-active={isActive || undefined}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "relative flex h-11 min-w-0 items-center gap-3 overflow-hidden rounded-lg px-2.5 text-[0.875rem] font-medium text-sidebar-foreground/90 no-underline transition-colors duration-150 hover:bg-sidebar-accent hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-ring focus-visible:outline-solid lg:h-9",
-        "data-[active]:bg-sidebar-accent data-[active]:font-semibold data-[active]:text-white data-[active]:before:absolute data-[active]:before:top-1/2 data-[active]:before:-left-3 data-[active]:before:h-4 data-[active]:before:w-[3px] data-[active]:before:-translate-y-1/2 data-[active]:before:rounded-r-sm data-[active]:before:bg-tape",
-        "[&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:text-sidebar-muted data-[active]:[&>svg]:text-tape",
+        "relative flex h-11 min-w-0 items-center gap-3 overflow-hidden rounded-lg px-2.5 text-[0.875rem] font-medium text-sidebar-foreground no-underline transition-colors duration-150 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-ring focus-visible:outline-solid lg:h-9",
+        "data-[active]:bg-sidebar-accent data-[active]:text-sidebar-accent-foreground",
+        "[&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:text-sidebar-muted data-[active]:[&>svg]:text-ring",
         className,
       )}
       {...props}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggestSku } from "../../src/app/admin/products/_components/variant-fields";
+import { suggestSku } from "../../src/app/admin/products/_components/suggest-sku";
 import { suggestSlug } from "../../src/app/admin/categories/slug-suggestion";
 import { normalizeSku, slugify } from "../../src/modules/catalogue/rules";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ExternalLink, MoreHorizontal } from "lucide-react";
+import { Archive, ExternalLink, Eye, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -16,10 +16,13 @@ import { ActionForm } from "../../_components/action-form";
 export function ProductMenu({
   productId,
   shopHref,
+  previewHref,
   archive,
 }: {
   productId: string;
   shopHref: string | null;
+  /** The private preview, when the page has no room for its own Preview button. */
+  previewHref: string | null;
   archive: { action: (state: FormState, form: FormData) => Promise<FormState>; idempotencyKey: string } | null;
 }) {
   const [asking, setAsking] = useState(false);
@@ -40,14 +43,22 @@ export function ProductMenu({
               </Link>
             </DropdownMenuItem>
           ) : null}
-          {shopHref && archive ? <DropdownMenuSeparator /> : null}
+          {previewHref ? (
+            <DropdownMenuItem asChild>
+              <Link href={previewHref}>
+                <Eye aria-hidden="true" />
+                Preview
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
+          {(shopHref || previewHref) && archive ? <DropdownMenuSeparator /> : null}
           {archive ? (
             <DropdownMenuItem variant="destructive" onSelect={() => setAsking(true)}>
               <Archive aria-hidden="true" />
               Archive product…
             </DropdownMenuItem>
           ) : null}
-          {!shopHref && !archive ? <DropdownMenuItem disabled>No other actions</DropdownMenuItem> : null}
+          {!shopHref && !previewHref && !archive ? <DropdownMenuItem disabled>No other actions</DropdownMenuItem> : null}
         </DropdownMenuContent>
       </DropdownMenu>
       {archive ? (

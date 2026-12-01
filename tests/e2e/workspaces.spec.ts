@@ -28,16 +28,15 @@ async function newOrder(page: Page, sku: string): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
-test("a product opens on an overview with its stock and next step; its sections are pages; publishing is three numbered steps", async ({ page }) => {
+test("a product opens on an overview with its stock and next step; its sections are pages; publishing says what is missing", async ({ page }) => {
   const sku = await seedSku(4);
   const { id } = await productOf(sku);
   await page.goto(`/admin/products/${id}`);
 
   await expect(page.getByTestId("product-status")).toContainText("Draft");
-  await expect(page.getByTestId("product-status")).toContainText("Not shown to customers");
-  await expect(page.getByTestId("product-glance")).toContainText("1 active");
-  await expect(page.getByTestId("product-glance")).toContainText("On hand: 4");
-  await expect(page.getByTestId("product-glance")).toContainText("Available for orders: 4");
+  await expect(page.getByTestId("product-glance")).toContainText("1 on sale");
+  await expect(page.getByTestId("product-glance")).toContainText("On hand4");
+  await expect(page.getByTestId("product-glance")).toContainText("Available for orders4");
   // The next step comes from the publication blockers: something to finish, or publishing switched off.
   await expect(page.getByTestId("next-step")).toContainText(/before you can publish|Publishing is off/);
 
@@ -46,21 +45,19 @@ test("a product opens on an overview with its stock and next step; its sections 
   await expect(page).toHaveURL(/\/publish$/);
   await expect(page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Review and publish/ })).toHaveAttribute("aria-current", "page");
 
-  // Publishing: three steps in order; nothing is reviewed yet, so step 2 is not done and step 3 lists what is missing.
-  const publishing = page.getByRole("region", { name: "Publishing" });
-  await expect(publishing.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3 }) })).toHaveCount(3);
-  await expect(publishing.locator('[data-step="2"]')).toHaveAttribute("data-done", "false");
-  await expect(publishing.getByRole("heading", { name: /Mark the content as reviewed \(not done\)/ })).toBeVisible();
+  // Nothing is reviewed yet and things are missing: both are said, and there is nothing to publish with.
+  await expect(page.getByTestId("publication-state")).toContainText("not shown to customers");
+  await expect(page.getByTestId("review-state")).toHaveText("Not reviewed yet.");
   await expect(page.getByTestId("publication-blockers")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish to the shop" })).toHaveCount(0);
+  await expect(page.getByTestId("readiness").locator('[data-met="false"]').first()).toBeVisible();
 
-  // The variant form waits behind its side panel (the product has a variant); the keyboard opens it.
-  await openSection(page, "Sizes and prices");
-  const variants = page.getByRole("region", { name: "Variants and stock" });
-  await expect(variants.getByRole("row", { name: new RegExp(sku) })).toContainText("4");
-  await expect(page.getByLabel("SKU")).toBeHidden();
-  await page.getByRole("button", { name: "Add a variant" }).focus();
+  // Sizes: the saved one with its stock; the keyboard adds a row, and focus goes to its first field.
+  await openSection(page, "Sizes and stock");
+  await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("4 on hand");
+  await page.getByRole("button", { name: "Add a row" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Add a variant" }).getByLabel("SKU")).toBeVisible();
+  await expect(page.getByLabel("Size, new row 1", { exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "Archive product" })).toBeHidden();
   await expectNoAxeViolations(page);
 });
@@ -146,10 +143,11 @@ test("the product, order, stock, report and edit pages fit a phone with 44-pixel
     await check(path);
   }
   await page.goto(`/admin/products/${id}/variants`);
-  await check("sizes and prices");
-  await page.getByRole("button", { name: "Add a variant" }).click();
-  await expect(page.getByRole("dialog", { name: "Add a variant" })).toBeVisible();
-  await check("sizes and prices, add panel open");
+  await check("sizes and stock");
+  await page.getByRole("button", { name: "Add a row" }).click();
+  await page.getByRole("button", { name: "Add several sizes" }).click();
+  await check("sizes and stock, a new row");
+  await page.getByTestId("header-save").getByRole("button", { name: "Discard" }).click();
 
   // A dispatched order has the longest step names (Mark returned to sender …).
   await acceptConfirmations(page);
@@ -219,16 +217,17 @@ test("the product list keeps less frequent filters behind one button and shows e
   await expect(chips.getByRole("link")).toHaveCount(1);
 });
 
-test("on a phone, variants are cards with their stock and actions, and the menu lists every page in large rows", async ({ page }) => {
+test("on a phone, sizes are cards with their stock and actions, and the menu lists every page in large rows", async ({ page }) => {
   const sku = await seedSku(3);
   const { id } = await productOf(sku);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/admin/products/${id}/variants`);
-  await expect(page.getByRole("table", { name: "Variants table" })).toBeHidden();
-  const card = page.getByRole("list", { name: "Variants" }).getByRole("listitem").filter({ hasText: sku });
-  await expect(card).toContainText("Available");
+  await expect(page.getByText("Price", { exact: true })).toBeHidden();
+  const card = page.getByRole("row", { name: new RegExp(sku) });
+  await expect(card).toContainText("3 available");
   await expect(card.getByRole("link", { name: `Stock of ${sku}` })).toBeVisible();
-  await expect(card.getByRole("link", { name: `Edit ${sku}` })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Receive stock for/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Edit/ })).toBeVisible();
   await card.getByRole("link", { name: `Stock of ${sku}` }).click();
   await expect(page.getByTestId("on-hand")).toHaveText("3");
 

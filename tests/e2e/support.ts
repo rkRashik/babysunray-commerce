@@ -181,17 +181,15 @@ export async function seedStorefrontProduct(options: { featured?: boolean } = {}
   }
 }
 
-/** Fills the new-product form: Bangla text is on its tab, the web address under "Web address (advanced)". */
+/** Fills the new-product form: English and Bangla side by side; a description waits behind its button. */
 export async function fillNewProduct(page: Page, v: { slug?: string; nameEn?: string; nameBn?: string; descriptionBn?: string }) {
-  // English and Bangla are side by side on the form (no tabs).
   if (v.nameEn !== undefined) await page.getByLabel("Name (English)").fill(v.nameEn);
   if (v.nameBn !== undefined) await page.getByLabel("Name (Bangla)").fill(v.nameBn);
-  if (v.descriptionBn !== undefined) await page.getByLabel("Description (Bangla)").fill(v.descriptionBn);
-  if (v.slug !== undefined) {
-    const advanced = page.locator("details", { hasText: "Web address (advanced)" });
-    if (!(await advanced.evaluate((el) => (el as HTMLDetailsElement).open))) await advanced.locator("summary").click();
-    await page.getByLabel("Slug").fill(v.slug);
+  if (v.descriptionBn !== undefined) {
+    await page.getByRole("button", { name: "Add a description now" }).click();
+    await page.getByLabel("Description (Bangla)").fill(v.descriptionBn);
   }
+  if (v.slug !== undefined) await page.getByLabel("Web address").fill(v.slug);
 }
 
 /** Opens an Admin action panel (a details element with this summary) unless it is already open. */
@@ -253,24 +251,38 @@ export async function signOutFromMenu(page: Page): Promise<void> {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
 
-/**
- * Opens the add-variant form from a product's workspace: the Sizes and prices section shows it inline for the first
- * variant and in a side panel ("Add a variant") after that. Returns the form's container.
- */
-export async function openAddVariant(page: Page): Promise<Locator> {
-  if (!/\/variants(\?|$)/.test(new URL(page.url()).pathname + new URL(page.url()).search)) {
-    await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Sizes and prices/ }).click();
-    await expect(page).toHaveURL(/\/variants(\?|$)/);
-  }
-  const inline = page.getByRole("region", { name: "Add a variant" });
-  if (await inline.isVisible()) return inline;
-  await page.getByRole("button", { name: "Add a variant" }).click();
-  const sheet = page.getByRole("dialog", { name: "Add a variant" });
-  await expect(sheet).toBeVisible();
-  return sheet;
+/** The header's Save for the section being edited. */
+export function headerSave(page: Page): Locator {
+  return page.getByTestId("header-save").getByRole("button", { name: "Save" });
 }
 
-/** Opens a section of the product workspace from its section rail (Overview, Details, Photos, Sizes and prices, ...). */
+/** Adds a row in a draft's "Sizes and stock" section and fills it (nothing is saved). Returns the row. */
+export async function newSizeRow(page: Page, v: { sku: string; size?: string; colour?: string; price: string; stock?: string }): Promise<Locator> {
+  if (!new URL(page.url()).pathname.endsWith("/variants")) {
+    await openSection(page, "Sizes and stock");
+    await expect(page).toHaveURL(/\/variants(\?|$)/);
+  }
+  await page.getByRole("button", { name: "Add a row" }).click();
+  const n = await page.locator("[data-new-row]").count();
+  const field = (label: string) => page.getByLabel(`${label}, new row ${n}`, { exact: true });
+  await field("Size").selectOption(v.size ?? "none");
+  if (v.colour !== undefined) await field("Colour").fill(v.colour);
+  await field("Price in taka").fill(v.price);
+  await field("Starting stock").fill(v.stock ?? "0");
+  await page.getByRole("button", { name: `Change the SKU, new row ${n}` }).click();
+  await field("SKU").fill(v.sku);
+  return page.locator(`[data-new-row="${n}"]`);
+}
+
+/** Adds one size with no starting stock to a draft and waits for it to be saved. */
+export async function addSize(page: Page, v: { sku: string; size?: string; colour?: string; price: string }): Promise<void> {
+  await newSizeRow(page, v);
+  await headerSave(page).click();
+  await expect(page.getByRole("status")).toHaveText("1 size saved");
+  await expect(page.locator(`[data-variant="${v.sku.toUpperCase()}"]`)).toBeVisible();
+}
+
+/** Opens a section of the product workspace from its section rail (Overview, Name and description, Photos, Sizes and stock, ...). */
 export async function openSection(page: Page, name: string): Promise<void> {
   await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
 }

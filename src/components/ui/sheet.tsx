@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { Dialog as Primitive } from "radix-ui";
 import { cn } from "@/lib/utils";
-import { usePortalContainer } from "./portal";
+import { usePortalContainer, useReturnFocus } from "./portal";
 
 // A panel that slides in from an edge for side work (navigation on a phone, adding a variant) without leaving the page.
 export const Sheet = Primitive.Root;
@@ -24,10 +24,11 @@ export function SheetContent({
   ...props
 }: React.ComponentProps<typeof Primitive.Content> & { side?: keyof typeof SIDES; showClose?: boolean }) {
   const container = usePortalContainer();
+  const focus = useReturnFocus(props);
   return (
     <Primitive.Portal container={container}>
       <Primitive.Overlay className="ad-overlay fixed inset-0 z-50 bg-[rgb(31_26_23/0.42)]" />
-      <Primitive.Content data-side={side} className={cn("ad-sheet fixed z-50 flex flex-col bg-card shadow-pop outline-none", SIDES[side], className)} {...props}>
+      <Primitive.Content data-side={side} className={cn("ad-sheet fixed z-50 flex flex-col bg-card shadow-pop outline-none", SIDES[side], className)} {...props} {...focus}>
         {children}
         {showClose ? (
           <Primitive.Close className="ad-press absolute top-3 right-3 inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">

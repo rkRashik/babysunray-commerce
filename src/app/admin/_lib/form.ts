@@ -87,8 +87,11 @@ function readable(message: string): string {
   return Object.hasOwn(LABELS, field) ? `${LABELS[field]}${message.slice(field.length)}` : message;
 }
 
+/** For stock: after an unexpected error the database may or may not have kept the change, so neither is claimed. */
+export const STOCK_UNCONFIRMED = "We could not confirm whether this was recorded. Press the button again: it is never counted twice. The history below shows what is recorded.";
+
 /** Safe text for the form: a DomainError message is written to be shown; anything else is generic. */
-export function formError(error: unknown, form: FormData): FormState {
+export function formError(error: unknown, form: FormData, generic = "Something went wrong and nothing was saved. Please try again."): FormState {
   const values: Record<string, string> = {};
   for (const [name, value] of form) if (typeof value === "string" && isFieldName(name)) values[name] = value;
   if (error instanceof DomainError) {
@@ -105,5 +108,5 @@ export function formError(error: unknown, form: FormData): FormState {
       sqlState: pgErrorCode(error) ?? null,
     }),
   );
-  return { error: "Something went wrong and nothing was saved. Please try again.", values };
+  return { error: generic, values };
 }

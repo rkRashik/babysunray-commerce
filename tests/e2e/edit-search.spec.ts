@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, signIn, submitAndWait, testDatabase, uniqueName, openPanel, openAddVariant, openSection } from "./support";
+import { clearSignInLimits, fillNewProduct, signIn, testDatabase, uniqueName, addSize, headerSave, openSection, submitAndWait } from "./support";
 
 // Draft editing, archive and deactivate confirmations, and product search, in a real browser.
 
@@ -13,36 +13,32 @@ async function createProductWithVariant(page: Page, prefix: string, names = { en
   await page.goto("/admin/products/new");
   await fillNewProduct(page, { slug, nameEn: names.en, nameBn: names.bn });
   await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(page.getByRole("status")).toHaveText("Draft product created.");
+  await expect(page.getByRole("status")).toHaveText("Draft created. Customers cannot see it until it is published.");
   const productUrl = page.url().split("?")[0];
-  const form = await openAddVariant(page);
-  await form.getByLabel("SKU").fill(sku);
-  await form.getByLabel("Size").fill("0-3M");
-  await form.getByLabel("Price (BDT)").fill("850.50");
-  await form.getByRole("button", { name: "Add variant" }).click();
-  await expect(page.getByRole("status")).toHaveText("Variant added.");
+  await addSize(page, { sku, size: "0-3M", price: "850.50" });
   return { slug, sku, productUrl };
 }
 
 test("edit a draft product: values are prefilled, Bangla is kept, and the page shows the saved text", async ({ page }) => {
   const { productUrl } = await createProductWithVariant(page, "e2e-edit");
-  await openSection(page, "Details");
-  await expect(page.getByRole("heading", { level: 2, name: "Details" })).toBeVisible();
+  await openSection(page, "Name and description");
+  await expect(page.getByRole("heading", { level: 2, name: "Name and description" })).toBeVisible();
   await expect(page.getByLabel("Name (English)")).toHaveValue("Edit Me Romper");
   await page.getByLabel("Name (English)").fill("Edited Romper");
   await expect(page.getByLabel("Name (Bangla)")).toHaveValue("সম্পাদনার রম্পার");
   await page.getByLabel("Description (Bangla)").fill("নরম সুতি, ০-৩ মাস");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status")).toHaveText("Product details saved.");
-  expect(page.url().split("?")[0]).toBe(productUrl);
+  await headerSave(page).click();
+  await expect(page.getByRole("status")).toHaveText("Name and description saved.");
+  // Saving stays in the section.
+  expect(page.url().split("?")[0]).toBe(`${productUrl}/edit`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edited Romper");
-  await expect(page.getByText("নরম সুতি, ০-৩ মাস", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Description (Bangla)")).toHaveValue("নরম সুতি, ০-৩ মাস");
 
   // Emptying every name is refused, with the typed values kept.
-  await page.getByRole("link", { name: "Edit details" }).click();
   await page.getByLabel("Name (English)").fill("");
   await page.getByLabel("Name (Bangla)").fill("");
-  await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
+  await submitAndWait(page, headerSave(page));
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("A product needs a name in English or Bangla.");
   await expect(page.getByLabel("Description (Bangla)")).toHaveValue("নরম সুতি, ০-৩ মাস");
 });
@@ -54,11 +50,11 @@ test("a stale edit form is refused instead of overwriting a newer change", async
   await page.goto(`${productUrl}/edit`);
 
   await other.getByLabel("Name (English)").fill("Saved in the other tab");
-  await other.getByRole("button", { name: "Save changes" }).click();
-  await expect(other.getByRole("status")).toHaveText("Product details saved.");
+  await headerSave(other).click();
+  await expect(other.getByRole("status")).toHaveText("Name and description saved.");
 
   await page.getByLabel("Name (English)").fill("Typed in a stale tab");
-  await submitAndWait(page, page.getByRole("button", { name: "Save changes" }));
+  await submitAndWait(page, headerSave(page));
   await expect(page.getByRole("main").getByRole("alert")).toContainText("changed after you loaded it");
   await expect(page.getByLabel("Name (English)")).toHaveValue("Typed in a stale tab");
   await page.reload();
@@ -74,17 +70,20 @@ test("edit a variant's price exactly, without changing its stock", async ({ page
   await expect(page.getByRole("status")).toHaveText("Stock receipt recorded.");
 
   await page.goto(`${productUrl}/variants`);
-  await page.getByRole("link", { name: `Edit ${sku}` }).click();
-  await expect(page.getByLabel("Price (BDT)")).toHaveValue("850.50");
-  await expect(page.getByLabel("Size")).toHaveValue("0-3M");
-  await page.getByLabel("Price (BDT)").fill("999.99");
-  await page.getByLabel("Size").fill("");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status")).toHaveText("Variant saved.");
+  await page.getByRole("button", { name: "Edit 0-3M" }).click();
+  const sheet = page.getByRole("dialog");
+  // The SKU is shown, never a field.
+  await expect(sheet).toContainText(sku);
+  await expect(sheet.getByLabel("SKU")).toHaveCount(0);
+  await expect(sheet.getByLabel("Price (BDT)")).toHaveValue("850.50");
+  await expect(sheet.getByLabel("Size", { exact: true })).toHaveValue("0-3M");
+  await sheet.getByLabel("Price (BDT)").fill("999.99");
+  await sheet.getByLabel("Size", { exact: true }).fill("");
+  await sheet.getByRole("button", { name: "Save size" }).click();
+  await expect(page.getByRole("status")).toHaveText("Size saved.");
   const row = page.getByRole("row", { name: new RegExp(sku) });
   await expect(row).toContainText("999.99");
-  // Cells: size and colour, SKU, price, available, reserved, on hand.
-  await expect(row.getByRole("cell").nth(5)).toHaveText("4");
+  await expect(row).toContainText("4 on hand");
   const db = await testDatabase();
   try {
     const { rows } = await db.query("select price_paisa, size from variants where sku = $1", [sku]);
@@ -97,26 +96,27 @@ test("edit a variant's price exactly, without changing its stock", async ({ page
 test("archive and deactivate ask first; cancelling changes nothing", async ({ page }) => {
   const { sku, productUrl } = await createProductWithVariant(page, "e2e-confirm");
 
-  // Deactivating waits on the variant's own page, behind its panel, away from the everyday Edit.
-  await expect(page.getByRole("region", { name: "Variants and stock" }).getByRole("button", { name: "Deactivate" })).toHaveCount(0);
-  await page.getByRole("link", { name: `Edit ${sku}` }).click();
-  await openPanel(page, "Deactivate this variant");
+  // Deactivating waits in the size's panel, away from the everyday work; there is no on/off switch.
+  await expect(page.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  const size = page.locator(`[data-variant="${sku}"]`);
+  await page.getByRole("button", { name: "Edit 0-3M" }).click();
+  await expect(page.getByRole("dialog")).toContainText("cannot be turned back on");
   await page.getByRole("button", { name: "Deactivate", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
   await page.goto(`${productUrl}/variants`);
-  await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("Active");
-  await expect(page.getByRole("link", { name: `Edit ${sku}` })).toBeVisible();
+  await expect(size).toHaveAttribute("data-status", "active");
 
-  await page.getByRole("link", { name: `Edit ${sku}` }).click();
-  await openPanel(page, "Deactivate this variant");
+  await page.getByRole("button", { name: "Edit 0-3M" }).click();
   await page.getByRole("button", { name: "Deactivate", exact: true }).click();
   // Admin's own confirmation: the question as its title, Cancel focused first.
   await expect(page.getByRole("alertdialog", { name: `Deactivate ${sku}?` })).toBeVisible();
   await expect(page.getByRole("alertdialog").getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.getByTestId("confirm-accept").click();
-  await expect(page.getByRole("status")).toHaveText("Variant deactivated.");
-  await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("Inactive");
-  await expect(page.getByRole("link", { name: `Edit ${sku}` })).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Size deactivated.");
+  await expect(size).toHaveAttribute("data-status", "inactive");
+  await expect(size).toContainText("Not on sale");
+  await expect(size.getByRole("button")).toHaveCount(0);
 
   // Archiving is behind "More": its dialog says what happens; keeping the product changes nothing.
   await page.getByRole("button", { name: "More actions for this product" }).click();
@@ -130,9 +130,9 @@ test("archive and deactivate ask first; cancelling changes nothing", async ({ pa
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive product" }).click();
   await expect(page.getByRole("status")).toHaveText("Product archived.");
   await expect(page.getByTestId("product-status")).toContainText("Archived");
-  await expect(page.getByRole("link", { name: "Edit details" })).toHaveCount(0);
   await page.goto(`${productUrl}/edit`);
-  await expect(page.getByRole("status")).toContainText("archived, so it cannot be edited");
+  await expect(page.getByRole("main")).toContainText("archived, so its text cannot be changed");
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
 });
 
 test("search by English name, Bangla name, slug and SKU, filter by status, and keep it all in the URL", async ({ page }) => {

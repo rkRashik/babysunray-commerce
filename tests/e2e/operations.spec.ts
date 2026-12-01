@@ -55,6 +55,8 @@ test("the dashboard shows real queues and links to the matching order list; repo
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-robots-tag"]).toContain("noindex");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  // The page streams in: while its parts are put in place the browser briefly holds two copies, then exactly one.
+  await expect(page.getByTestId("generated-at")).toHaveCount(1);
   await expect(page.getByTestId("generated-at")).toContainText("(Dhaka)");
   expect(Number(await page.getByTestId("count-to_pack").textContent())).toBeGreaterThanOrEqual(1);
   expect(Number(await page.getByTestId("zero-available").textContent())).toBeGreaterThanOrEqual(1);

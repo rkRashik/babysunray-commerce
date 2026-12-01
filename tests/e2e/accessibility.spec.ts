@@ -29,7 +29,7 @@ test("sign in and create a product with the keyboard only", async ({ page }) => 
   expect(await products.evaluate((el) => getComputedStyle(el).outlineStyle !== "none" || getComputedStyle(el).boxShadow !== "none")).toBe(true);
   await page.getByRole("link", { name: "Add product" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "New draft product" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New product" })).toBeVisible();
 
   // The name comes first; the web address is made from it.
   await page.getByLabel("Name (English)").focus();
@@ -39,7 +39,7 @@ test("sign in and create a product with the keyboard only", async ({ page }) => 
   await expect(page.getByLabel("Name (Bangla)")).toBeFocused();
   await page.getByLabel("Name (English)").focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("status")).toHaveText("Draft product created.");
+  await expect(page.getByRole("status")).toHaveText("Draft created. Customers cannot see it until it is published.");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Keyboard Romper");
 });
 
@@ -90,13 +90,16 @@ test("pages have one main landmark, a level-1 heading, labelled fields and Bangl
     );
     expect(unnamed).toBe(0);
     // No id is used twice (a duplicate id breaks label and hint associations).
-    const duplicates = await page.evaluate(() => {
-      const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
-      return ids.filter((id, i) => ids.indexOf(id) !== i);
-    });
-    expect(duplicates).toEqual([]);
+    // Once the streamed page is in place.
+    const duplicates = () =>
+      page.evaluate(() => {
+        const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+        return ids.filter((id, i) => ids.indexOf(id) !== i);
+      });
+    await expect.poll(duplicates, { timeout: 5_000 }).toEqual([]);
   }
   // English and Bangla side by side: the Bangla fields are marked as Bangla.
   await expect(page.getByLabel("Name (Bangla)")).toHaveAttribute("lang", "bn");
+  await page.getByRole("button", { name: "Add a description now" }).click();
   await expect(page.getByLabel("Description (Bangla)")).toHaveAttribute("lang", "bn");
 });

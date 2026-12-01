@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, ensureZones, seedSku, seedStorefrontProduct, signIn, testDatabase, uniqueName, openPanel, acceptConfirmations, signOutFromMenu, openAddVariant } from "./support";
+import { addSize, clearSignInLimits, fillNewProduct, ensureZones, seedSku, seedStorefrontProduct, signIn, testDatabase, uniqueName, openPanel, acceptConfirmations, signOutFromMenu } from "./support";
 
 // The Admin on a phone-sized screen (Pixel 7 profile: touch, 412 px wide).
 
@@ -59,20 +59,16 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await expect(bar.getByRole("button", { name: "Menu" })).toBeFocused();
   await bar.getByRole("link", { name: "Products" }).tap();
   await page.getByRole("link", { name: "Add product" }).tap();
-  await expect(page.getByRole("heading", { level: 1, name: "New draft product" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New product" })).toBeVisible();
   await noSideScroll(page);
 
   const { slug, sku } = uniqueName("e2e-mob");
   await fillNewProduct(page, { slug, nameEn: "Mobile Romper" });
   await page.getByRole("button", { name: "Create draft" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Draft product created.");
+  await expect(page.getByRole("status")).toHaveText("Draft created. Customers cannot see it until it is published.");
   await noSideScroll(page);
 
-  const form = await openAddVariant(page);
-  await form.getByLabel("SKU").fill(sku);
-  await form.getByLabel("Price (BDT)").fill("450");
-  await form.getByRole("button", { name: "Add variant" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Variant added.");
+  await addSize(page, { sku, price: "450" });
   await noSideScroll(page);
 
   await page.getByRole("link", { name: `Stock of ${sku}` }).tap();
@@ -100,7 +96,7 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await expect(page.getByRole("list", { name: "Products" }).getByRole("listitem")).toHaveCount(1);
   await noSideScroll(page);
   await page.getByRole("link", { name: /Mobile Romper/ }).tap();
-  await page.getByRole("link", { name: "Edit details" }).tap();
+  await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Name and description/ }).tap();
   await expect(page.getByLabel("Name (English)")).toHaveValue("Mobile Romper");
   await noSideScroll(page);
   await signOutFromMenu(page);

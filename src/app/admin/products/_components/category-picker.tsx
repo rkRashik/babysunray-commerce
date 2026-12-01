@@ -2,6 +2,7 @@
 
 import { AlertCircle, Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
@@ -54,11 +55,14 @@ export function CategoryPicker({ options: initial, defaultValue, canCreate }: { 
       const answer = await createCategoryInlineAction(form);
       if (answer.category) {
         const created = answer.category;
-        setOptions((current) => [...current.filter((o) => o.id !== created.id), created]);
-        setValue(created.id);
-        setOpen(false);
+        // Rendered before the change event, whose handler reads the list's own value.
+        flushSync(() => {
+          setOptions((current) => [...current.filter((o) => o.id !== created.id), created]);
+          setValue(created.id);
+          setOpen(false);
+        });
         // The product form has changed (a new category is chosen): tell its unsaved-changes tracking.
-        requestAnimationFrame(() => select.current?.dispatchEvent(new Event("change", { bubbles: true })));
+        select.current?.dispatchEvent(new Event("change", { bubbles: true }));
       } else setError(answer.error ?? "The category could not be created.");
     } catch {
       setError("The server could not be reached. Press Create again: the category is not created twice.");
@@ -73,7 +77,7 @@ export function CategoryPicker({ options: initial, defaultValue, canCreate }: { 
         Category
       </Label>
       <div className="flex max-w-xl flex-wrap gap-2">
-        <NativeSelect ref={select} id={`${id}-select`} name="categoryId" value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1" aria-describedby={`${id}-hint`}>
+        <NativeSelect ref={select} id={`${id}-select`} name="categoryId" value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40">
           <option value="">No category</option>
           {options.map((o) => (
             <option key={o.id} value={o.id} lang={o.bangla ? "bn" : undefined}>
@@ -88,9 +92,6 @@ export function CategoryPicker({ options: initial, defaultValue, canCreate }: { 
           </Button>
         ) : null}
       </div>
-      <p id={`${id}-hint`} className="text-[0.8125rem] text-muted-foreground">
-        Where customers find this product in the shop.
-      </p>
       {canCreate ? (
         <Dialog open={open} onOpenChange={(v) => !pending && setOpen(v)}>
           <DialogContent>

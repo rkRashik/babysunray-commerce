@@ -3,7 +3,7 @@
 import { AlertDialog as Primitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "./button";
-import { usePortalContainer } from "./portal";
+import { usePortalContainer, useReturnFocus } from "./portal";
 
 // A confirmation that must be answered: focus starts on Cancel, Escape cancels, clicking outside does nothing.
 export const AlertDialog = Primitive.Root;
@@ -11,6 +11,7 @@ export const AlertDialogTrigger = Primitive.Trigger;
 
 export function AlertDialogContent({ className, ...props }: React.ComponentProps<typeof Primitive.Content>) {
   const container = usePortalContainer();
+  const focus = useReturnFocus(props);
   return (
     <Primitive.Portal container={container}>
       <Primitive.Overlay className="ad-overlay fixed inset-0 z-50 bg-[rgb(31_26_23/0.42)]" />
@@ -20,6 +21,7 @@ export function AlertDialogContent({ className, ...props }: React.ComponentProps
           className,
         )}
         {...props}
+        {...focus}
       />
     </Primitive.Portal>
   );

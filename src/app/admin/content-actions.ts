@@ -39,7 +39,7 @@ export async function replaceMeasurementsAction(_: FormState, form: FormData): P
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=measurements-saved`);
+  redirect(`/admin/products/${productId}/measurements?done=measurements-saved`);
 }
 
 export async function createCategoryAction(_: FormState, form: FormData): Promise<FormState> {

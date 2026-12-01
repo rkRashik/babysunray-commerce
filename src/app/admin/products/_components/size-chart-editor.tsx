@@ -35,7 +35,7 @@ export function SizeChartEditor({
     <div className="space-y-4">
       <fieldset>
         <legend className="text-sm font-semibold">Measurements in this chart</legend>
-        <p className="text-[0.8125rem] text-muted-foreground">Untick what this product does not need. An unticked measurement is removed from the chart when you save.</p>
+        <p className="text-[0.8125rem] text-muted-foreground">An unticked one is removed when you save.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {points.map((p) => (
             <label key={p} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#d6d0c6] bg-card px-3 text-sm font-medium transition-colors duration-150 hover:border-input has-[:checked]:border-primary has-[:checked]:bg-tape-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring lg:min-h-9">
@@ -46,13 +46,13 @@ export function SizeChartEditor({
         </div>
       </fieldset>
       {columns.length === 0 ? (
-        <p className="rounded-lg border border-[#ecd9a8] bg-warning-soft px-4 py-3 text-sm text-[#4f3500]">No measurement is ticked: saving now leaves the size chart empty.</p>
+        <p className="rounded-lg bg-warning-soft px-4 py-3 text-sm font-medium text-warning">No measurement is ticked: saving now leaves the size chart empty.</p>
       ) : null}
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="relative overflow-x-auto rounded-lg border" tabIndex={0} role="region" aria-label="Size chart table">
         <table className="w-auto min-w-full text-sm">
-          <thead className="bg-muted/60 text-xs text-muted-foreground">
+          <thead className="bg-muted text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="sticky left-0 bg-[#f7f6f3] px-4 py-2.5 text-left font-semibold">
+              <th scope="col" className="sticky left-0 bg-muted px-4 py-2.5 text-left font-semibold">
                 Size
               </th>
               {points.map((p) => (

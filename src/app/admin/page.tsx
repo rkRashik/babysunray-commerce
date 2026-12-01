@@ -26,6 +26,7 @@ import {
   type ProductListSummary,
 } from "@/modules/catalogue/service";
 import { DomainError } from "@/modules/domain-error";
+import { awaitingFirstStock } from "@/modules/inventory/opening-stock";
 import { bdt } from "./orders/_components/labels";
 import { ProductBulkBar } from "./products/_components/product-bulk-bar";
 import { AutoFilterForm } from "./_components/auto-submit";
@@ -227,8 +228,11 @@ export default async function ProductsPage({
   }
   const db = getDb();
   // Independent reads side by side: categories with the page of products, then flags, summaries and the rule.
-  const [categories, page] = await Promise.all([
+  const [categories, awaiting, page] = await Promise.all([
     listCategories(db),
+    roleHasPermission(principal.role, "stock:receive")
+      ? awaitingFirstStock(db).then((sizes) => sizes.length)
+      : Promise.resolve(0),
     searchError
       ? Promise.resolve({ items: [] as Product[], hasMore: false } as Awaited<
           ReturnType<typeof listProducts>
@@ -321,6 +325,16 @@ export default async function ProductsPage({
         </>
       }
     >
+      {awaiting ? (
+        <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm" data-testid="awaiting-stock">
+          <span>
+            <strong className="font-semibold">{awaiting}</strong> {awaiting === 1 ? "size is" : "sizes are"} awaiting first stock
+          </span>
+          <Link href="/admin/awaiting-stock" className="inline-flex min-h-11 items-center font-semibold underline lg:min-h-8">
+            Receive stock
+          </Link>
+        </p>
+      ) : null}
       <div className="space-y-3">
         <div role="search" aria-label="Search products">
           <AutoFilterForm action="/admin" className="space-y-3">

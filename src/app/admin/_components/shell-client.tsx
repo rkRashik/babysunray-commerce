@@ -27,7 +27,7 @@ export function NavGroup({ label, collapsible = false, containsCurrent, children
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((v) => !v)}
-          className="flex h-8 w-full cursor-pointer items-center justify-between rounded-md px-2.5 text-xs font-semibold text-sidebar-muted hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-ring focus-visible:outline-solid"
+          className="flex h-8 w-full cursor-pointer items-center justify-between rounded-md px-2.5 text-xs font-medium text-sidebar-muted hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-ring focus-visible:outline-solid"
         >
           {label}
           <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-transform duration-200 ease-snappy", open && "rotate-180")} />
@@ -89,7 +89,8 @@ export function CommandMenu({ pages, canSearchProducts }: { pages: CommandPage[]
   function go(href: string) {
     setOpen(false);
     setQuery("");
-    router.push(href);
+    // A page with unsaved changes may answer by asking first (unsaved.tsx).
+    if (window.dispatchEvent(new CustomEvent("ad:leave", { cancelable: true, detail: href }))) router.push(href);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {

@@ -18,6 +18,7 @@ import {
   Users,
   Wallet,
   PackageCheck,
+  PackagePlus,
   Rocket,
   Shirt,
   Store,
@@ -26,7 +27,7 @@ import {
 } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { BrandMark } from "@/app/_design/brand";
+import { BrandLogo, BrandMark } from "@/app/_design/brand";
 import { flFontVariables } from "@/app/_design/fonts";
 import { currentStoreIdentity } from "@/app/_design/identity";
 import { Breadcrumbs, type Crumb } from "@/components/ui/breadcrumb";
@@ -43,7 +44,7 @@ import { currentPrincipal } from "../_lib/session";
 import { stagingDatabase } from "../_lib/staging";
 import { CommandMenu, MobileMenuButton, NavGroup, UserMenu } from "./shell-client";
 
-type Current = "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
+type Current = "awaiting" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
 
 // Admin's navigation, grouped by the work it serves, the daily pages first. Every Admin screen is reachable from here.
 // Groups used now and then (`fold`) fold in the desktop sidebar unless the current page is in them, so the daily groups fit
@@ -58,6 +59,8 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
       { key: "dashboard", href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: null },
       { key: "orders", href: "/admin/orders", label: "Orders", icon: ClipboardList, permission: "orders:read" },
       { key: "products", href: "/admin", label: "Products", icon: Shirt, permission: "catalog:read" },
+      // Sizes added without stock: the handoff to whoever receives it.
+      { key: "awaiting", href: "/admin/awaiting-stock", label: "Awaiting first stock", icon: PackagePlus, permission: "stock:receive" },
       { key: "counts", href: "/admin/stock-counts", label: "Stock counts", icon: PackageCheck, permission: "stock:count" },
     ],
   },
@@ -125,7 +128,7 @@ export function PageHeader({ title, titleLang, description, actions, className }
   );
 }
 
-// The Admin application frame: a cocoa navigation column (icons only when collapsed) beside a stone work area with a sticky
+// The Admin application frame: a light navigation column (icons only when collapsed) beside a neutral work area with a sticky
 // top bar (where you are, search, the shop preview, your account). On a phone: a slim top bar, a bottom bar with the daily
 // pages, and every page in the Menu sheet. `design="legacy"` keeps a page that has not been rebuilt in its First Light
 // components (`.of`), drawn in the new palette; rebuilt pages use src/components/ui and the full width.
@@ -188,18 +191,18 @@ export async function AdminShell({
           </a>
           <Sidebar title="All pages" description="Every Admin page you can open, grouped by the work it serves.">
             <SidebarHeader className="pt-4">
-              <div className="flex min-w-0 items-center gap-3 px-1">
-                <span className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sf-paper p-0.5">
+              <div className="min-w-0 px-1.5">
+                <span className="hidden size-9 items-center justify-center group-data-[sidebar=collapsed]/shell:lg:inline-flex">
                   <BrandMark name={storeName} size={30} />
                 </span>
-                <div className="min-w-0 flex-1 leading-tight group-data-[sidebar=collapsed]/shell:lg:hidden">
-                  <p className="truncate text-[0.9375rem] font-semibold text-white">{storeName}</p>
+                <div className="min-w-0 space-y-1 leading-tight group-data-[sidebar=collapsed]/shell:lg:hidden">
+                  <BrandLogo name={storeName} height={30} logo={identity.logo} textClassName="block truncate !text-lg" />
                   {named || !principal || !roleHasPermission(principal.role, "settings:write") ? (
                     <p className="truncate text-xs text-sidebar-muted" data-testid="admin-role">
                       {principal && principal.role !== "owner" ? roleLabel : "Admin"}
                     </p>
                   ) : (
-                    <Link href="/admin/settings/store" className="text-xs whitespace-nowrap text-sidebar-ring underline underline-offset-2">
+                    <Link href="/admin/settings/store" className="text-xs whitespace-nowrap text-ring underline underline-offset-2">
                       Set store name
                     </Link>
                   )}
@@ -244,7 +247,7 @@ export async function AdminShell({
 
           <SidebarInset>
             {staging ? (
-              <p className="flex items-center gap-2 border-b border-[#ecd9a8] bg-warning-soft px-4 py-1.5 text-xs text-warning lg:px-6" data-testid="staging-notice">
+              <p className="flex items-center gap-2 border-b border-[#ead9c3] bg-warning-soft px-4 py-1.5 text-xs text-warning lg:px-6" data-testid="staging-notice">
                 <FlaskConical aria-hidden="true" className="size-3.5 shrink-0" />
                 <span>
                   <strong className="font-semibold">Test database (staging).</strong> Orders, customers and money figures here are test data, not your shop&apos;s real sales.
@@ -254,7 +257,7 @@ export async function AdminShell({
             <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 supports-[backdrop-filter]:bg-background/85 supports-[backdrop-filter]:backdrop-blur-md lg:gap-3 lg:px-5">
               <SidebarTrigger className="hidden lg:inline-flex" />
               <span aria-hidden="true" className="hidden h-5 w-px bg-border lg:block" />
-              <span className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sf-paper p-0.5 lg:hidden">
+              <span className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden lg:hidden">
                 <BrandMark name={storeName} size={26} />
               </span>
               <Breadcrumbs items={breadcrumbs} current={title} currentLang={titleLang} className="flex-1" />
@@ -356,12 +359,12 @@ export function productTitle(p: { nameEn: string | null; nameBn: string | null; 
 }
 
 const NOTICES: Record<string, string> = {
-  created: "Draft product created.",
-  updated: "Product details saved.",
-  variant: "Variant added.",
-  "variant-updated": "Variant saved.",
+  created: "Draft created. Customers cannot see it until it is published.",
+  updated: "Name and description saved.",
+  "fabric-saved": "Fabric and care saved.",
+  "variant-updated": "Size saved.",
   archived: "Product archived.",
-  deactivated: "Variant deactivated.",
+  deactivated: "Size deactivated.",
   received: "Stock receipt recorded.",
   adjusted: "Stock adjustment recorded.",
   "order-created": "Order created. It is Pending Verification and its stock is reserved.",
