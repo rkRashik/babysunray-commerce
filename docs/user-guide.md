@@ -71,52 +71,23 @@ Everyone signs in to the **Dashboard**. It shows each person only what their rol
 
 Start every day on the **Dashboard**.
 
-![The dashboard](images/dashboard.png)
+The dashboard answers three questions: what to do next, how the business is doing, and what needs you.
 
-The dashboard starts with your figures, then what needs you, most urgent first:
+- **Orders to move** (the strip at the top): how many orders are to verify, pack, dispatch, in transit or coming back. Press one to open that list. **Picking list** prints what to pack.
+- **Business** covers **Today**, **7 days** or **30 days**. The small text under a figure is the same figure for the days before.
+  - **Money received**: cash-on-delivery money couriers settled to you, plus advance payments you verified, less verifications you undid. COD a courier has collected but not settled is not in it.
+  - **Orders placed**: how many, with their order value. This is not money received: an order can still be cancelled or returned.
+  - **Refunds paid**: refunds you recorded, on their own; they are not taken off money received.
+  - The chart shows money received or orders placed day by day; **Show the figures** lists every number. **What these figures mean** explains each one.
+- **Money not received yet**, as of now: confirmed orders not sent, money couriers still have to collect, and money they collected but still hold. **Advance refunds owed** is what you must pay back. **Records agree** means the payment records and the orders' totals match.
 
-```
-┌──────────────────────────────────────────────┐
-│  ORDERS AND MONEY   Today · 7 days · 30 days │  ← orders placed, money received by you,
-│  4 figures, then orders and money per day    │     COD with couriers, refunds paid
-├────────────────────────────┬─────────────────┤
-│  NEEDS ATTENTION           │ MONEY NOT YET   │  ← each line says why, and has a button
-│  ORDERS IN PROGRESS        │ WITH YOU        │     that takes you there
-│  LATEST ORDERS             │ CATALOGUE       │
-│                            │ STOCK           │
-├────────────────────────────┴─────────────────┤
-│  STOCK AVAILABILITY                          │
-└──────────────────────────────────────────────┘
-```
+There is no profit figure: the system does not record what your stock cost you.
 
-**Orders and money** covers the days you choose (the last 7 days unless you pick Today or 30 days). Each figure says what it is:
+Under **Needs attention**, **Now** lists what cannot wait (late orders, payments to verify, cancellation requests, refunds to pay, a delivery area without a charge) and **When you can** the rest (returns, published sizes with none available, counts in progress, setup steps). Press a line to open it. If nothing is listed, nothing needs you now.
 
-- **Orders placed**: how many orders were placed, with their total value. This is not money received: an order can still be cancelled or returned.
-- **Money received by you**: cash-on-delivery money the courier settled to you, plus advance payments (bKash, Nagad, bank) you verified. COD the courier has collected but not yet paid you is not counted here.
-- **COD collected by couriers**: what couriers collected from customers in those days. It becomes yours once they settle it.
-- **Refunds paid**: return refunds and advance refunds you recorded.
+**Recent orders** shows the newest orders. **Stock** shows what is available, reserved and on hand, with three lists: **None available** (stocked before), **Low** (choose at most 3, 5 or 10) and **Never stocked**. **Receive** opens the size's own page; the dashboard changes no stock.
 
-There is no profit figure: the system does not record what your stock cost you. The charts below show orders and money received day by day; **Show as a table** lists the same figures.
-
-**Money not yet with you** shows, as of now, what couriers still hold, the COD still to collect, the COD expected on confirmed orders not yet sent, and advance refunds you owe. **Records agree** means the payment records and the orders' totals match.
-
-Under **Needs attention**, each line tells you what happened, why it matters, the oldest orders, and has a button to the right list (for example **Verify orders**). Urgent lines (late orders, cancellation requests, a zone without a charge) have a dark button; the others an outlined one. If nothing is listed, nothing needs you right now. A delivery zone without a charge, returned items waiting for inspection and unfinished stock counts also appear here.
-
-**Orders in progress** shows how many orders are in each step of the day's work; press a step to open that list. **Latest orders** shows the six newest orders.
-
-The figures are read again every 5 minutes while the page is open; **Refresh** at the top reads them at once.
-
-Under **Stock availability**, **At most 3 / 5 / 10 available** show the items running low in one press; any other number can be typed in the box. This is only a view: the system sets no low-stock level.
-
-A simple daily rhythm:
-
-1. **Call** customers in *Orders to verify* and confirm their orders.
-2. **Pack** the orders in *To pack*.
-3. **Dispatch** the packed parcels with the courier.
-4. **Record** deliveries and COD money as the courier reports them.
-5. Glance at **Stock availability** at the bottom — it lists items that have run out.
-
-The buttons at the top (**Add product**, **New order**) and the shortcuts below the order counts (**Picking list**, **Reports and COD reconciliation**, **Stock counts**) take you straight to common work. Press **Refresh** at any time to see the latest numbers.
+Orders Staff see lists of orders to verify, pack and dispatch; Catalogue Staff see the drafts to continue and what drafts still miss; Inventory Staff see stock, the latest movements and stock counts.
 
 ---
 

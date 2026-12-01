@@ -59,8 +59,13 @@ test("the dashboard shows real queues and links to the matching order list; repo
   await expect(page.getByTestId("generated-at")).toHaveCount(1);
   await expect(page.getByTestId("generated-at")).toContainText("(Dhaka)");
   expect(Number(await page.getByTestId("count-to_pack").textContent())).toBeGreaterThanOrEqual(1);
-  expect(Number(await page.getByTestId("zero-available").textContent())).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("region", { name: "Stock availability" })).toContainText(empty);
+  // A size without any stock movement is never stocked, not "out of stock".
+  expect(Number(await page.getByTestId("stock-never").textContent())).toBeGreaterThanOrEqual(1);
+  await expect(page.getByRole("main")).not.toContainText(/out of stock/i);
+  await page.getByRole("region", { name: "Stock", exact: true }).getByRole("tab", { name: /^Never stocked/ }).click();
+  // The size made here is listed, unless more sizes than the list shows are in the same state.
+  const never = Number(await page.getByTestId("stock-never").textContent());
+  await expect(page.locator(`a[href="/admin/skus/${empty}"]`)).toHaveCount(never > 8 ? (await page.locator(`a[href="/admin/skus/${empty}"]`).count()) : 1);
   await expectLabelledFields(page);
   await expectNoAxeViolations(page);
 
@@ -73,9 +78,10 @@ test("the dashboard shows real queues and links to the matching order list; repo
   const ids = await page.getByRole("table", { name: "Orders" }).getByRole("link").evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).href));
   expect(ids).toContain(orderUrl);
 
-  // An Owner-chosen low-stock view, and a rejected value.
+  // A low-stock number that is not one of the views is ignored: the usual view is shown.
   await page.goto("/admin/dashboard?low=abc");
-  await expect(page.locator("main").getByRole("alert")).toContainText("whole number");
+  await page.getByRole("region", { name: "Stock", exact: true }).getByRole("tab", { name: /^Low/ }).click();
+  await expect(page.getByRole("link", { name: "At most 3 available" })).toHaveAttribute("aria-current", "page");
 
   await nav(page).getByRole("link", { name: "Reports" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Reports" })).toBeVisible();

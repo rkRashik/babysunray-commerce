@@ -17,7 +17,7 @@ import { normalizeImage, renderWidth } from "../../src/modules/media/images";
 import { placeGuestOrder } from "../../src/modules/orders/guest-checkout";
 import { setDeliveryZoneOnce } from "../../src/modules/orders/operations";
 import { listOrders, orderQueueCounts } from "../../src/modules/orders/queries";
-import { getDashboard } from "../../src/modules/reports/dashboard";
+import { readDashboard } from "../../src/modules/reports/dashboard";
 import { parseDateRange } from "../../src/modules/reports/dates";
 import { getPeriodReport } from "../../src/modules/reports/summary";
 import { getPreviewProduct, listPreviewProducts, previewFacets, quoteCart } from "../../src/modules/storefront/service";
@@ -182,7 +182,8 @@ it("orders: list pages, attention filter, dashboard, a year's report, guest subm
   await measure("orders.list.byNameNoMatch", () => listOrders(db, { limit: 25, search: { kind: "name", name: "zzz-nobody" } }), "no match: reads every order");
   await measure("orders.queueCounts", () => orderQueueCounts(db), "one pass over the orders");
   await explain("orders.byPhone", sql`select id from orders where customer_phone = ${phone} order by created_at desc, id desc limit 26`);
-  await measure("reports.dashboard", () => getDashboard(db));
+  await measure("reports.dashboard", () => readDashboard(db, owner, { days: 7, low: 3 }));
+  await measure("reports.dashboard.30days", () => readDashboard(db, owner, { days: 30, low: 3 }));
   const today = new Date().toISOString().slice(0, 10);
   const yearAgo = new Date(Date.now() - 364 * 86_400_000).toISOString().slice(0, 10);
   await measure("reports.period.365days", () => getPeriodReport(db, parseDateRange(yearAgo, today)));

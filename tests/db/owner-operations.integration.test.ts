@@ -22,7 +22,7 @@ import {
 import { createVariant, deactivateVariant, productListSummaries } from "../../src/modules/catalogue/service";
 import { classifyOrderSearch, getOrderDetail, listOrders } from "../../src/modules/orders/queries";
 import { dhakaToday } from "../../src/modules/orders/rules";
-import { getDashboard } from "../../src/modules/reports/dashboard";
+import { readDashboard } from "../../src/modules/reports/dashboard";
 import { getPickingList } from "../../src/modules/reports/picking";
 import { getDailyActivity } from "../../src/modules/reports/trend";
 import { getCodReconciliation, getPeriodReport } from "../../src/modules/reports/summary";
@@ -182,25 +182,27 @@ describe("dashboard", () => {
     const s = await newSku(1);
     const order = await submit([{ sku: s.sku, quantity: 1 }]);
     await step(confirmOrderOnce, order.id);
-    const d = await getDashboard(db, { lowStockThreshold: 3 });
-    const toPack = d.queues.find((q) => q.queue === "to_pack");
+    const d = await readDashboard(db, owner, { days: 7, low: 3 });
+    const toPack = d.work!.queues.to_pack;
     const listed = await listOrders(db, { limit: 100, queue: "to_pack" });
     expect(toPack?.count).toBeGreaterThanOrEqual(1);
     expect(listed.items.some((o) => o.id === order.id)).toBe(true);
     expect(toPack?.count).toBe(await count(pool, "select count(*) from orders where order_status = 'confirmed' and fulfilment_status = 'unfulfilled'"));
-    expect(d.stock.zeroAvailable.items.some((i) => i.sku === s.sku) || d.stock.zeroAvailable.count > d.stock.zeroAvailable.items.length).toBe(true);
-    expect(d.stock.low?.threshold).toBe(3);
-    expect(d.unconfiguredZones).toEqual([]);
+    const none = d.stock!.states.none;
+    expect(none.items.some((i) => i.sku === s.sku) || none.count > none.items.length).toBe(true);
+    expect(d.stock!.low).toBe(3);
+    expect(d.work!.unconfiguredZones).toEqual([]);
     // The previews (one UNION ALL) keep each queue's own oldest-first rows, typed as they are in the order list.
     const preview = toPack?.oldest ?? [];
-    expect(preview.length).toBe(Math.min(10, toPack?.count ?? 0));
-    expect(preview.every((o) => o.createdAt instanceof Date && o.orderStatus === "confirmed" && o.fulfilmentStatus === "unfulfilled")).toBe(true);
+    expect(preview.length).toBe(Math.min(5, toPack?.count ?? 0));
+    for (const o of preview) expect(await getOrderDetail(db, o.id)).toMatchObject({ orderStatus: "confirmed", fulfilmentStatus: "unfulfilled", createdAt: o.createdAt });
     expect(preview.map((o) => o.createdAt.getTime())).toEqual([...preview.map((o) => o.createdAt.getTime())].sort((a, b) => a - b));
-    for (const q of d.queues) if (q.count === 0) expect(q.oldest).toEqual([]);
-    expect(d.stock.zeroAvailable.count).toBe(
+    for (const q of Object.values(d.work!.queues)) if (q.count === 0) expect(q.oldest).toEqual([]);
+    // Nothing available: stocked before, or never stocked, counted apart and together every one of them.
+    expect(none.count + d.stock!.states.never.count).toBe(
       await count(pool, "select count(*) from variants v join products p on p.id = v.product_id join inventory_balances b on b.variant_id = v.id where v.status = 'active' and p.status <> 'archived' and b.on_hand - b.reserved <= 0"),
     );
-    expect(d.returns.awaitingParcel).toBe(await count(pool, "select count(*) from returns where status = 'requested'"));
+    expect(d.work!.returns.toReceive!.count).toBe(await count(pool, "select count(*) from returns where status = 'requested'"));
     const picking = await getPickingList(db);
     expect(picking.orders.some((o) => o.id === order.id)).toBe(true);
     expect(JSON.stringify(picking)).not.toContain(CUSTOMER.customerPhone);

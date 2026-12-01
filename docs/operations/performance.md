@@ -24,7 +24,7 @@ Machine: a laptop (Intel Core i7-9750H, 32 GB), Node.js 24, local PostgreSQL 18,
 | Launch readiness page | 603 | digests of all 5,000 products' content (360 ms) and the integrity checks |
 | Orders list: first page / page 4,000 (keyset) / by number | 1.3 / 1.2 / 0.7 | |
 | Orders "needs attention" filter | 65 | walks the whole `orders_created_at_idx` when few orders match (see below) |
-| Dashboard | 112 | |
+| Dashboard, all the Owner's parts (7 or 30 days) | 237 | one read-only snapshot; measured 2026-12-01 (the 112 ms before it was queues and stock only, read beside two more transactions for the money) |
 | Period report over 365 days | 79 | |
 | One guest submission (inactive service) | 44 | includes the overdue sweep, reservation and tracking link |
 | Orders export, 20,000 rows: CSV / XLSX | 1,017 / 1,547 | 5.4 MiB CSV; rows read from a server-side cursor in batches of 500 |

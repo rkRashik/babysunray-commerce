@@ -19,9 +19,12 @@ export function RefreshButton({ label = "Refresh", quiet = false }: { label?: st
 
 const EVERY_MS = 5 * 60_000;
 
+/** Someone is in the middle of something: a menu, dialog or panel is open, or a field has the focus. */
+const busy = () => Boolean(document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') || document.activeElement?.matches("input, select, textarea"));
+
 /**
- * Re-reads the page's figures every five minutes while the tab is visible, and once on return to a tab left for longer.
- * Reads only (router.refresh re-renders the server component); never submits anything. No polling while hidden.
+ * Re-reads the page's figures every five minutes while the tab is visible and nobody is in the middle of something, and once
+ * on return to a tab left for longer. Reads only (router.refresh re-renders the server component); never submits anything.
  */
 export function AutoRefresh() {
   const router = useRouter();
@@ -32,7 +35,7 @@ export function AutoRefresh() {
       router.refresh();
     };
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible" && !busy()) refresh();
     }, EVERY_MS);
     const back = () => {
       if (document.visibilityState === "visible" && Date.now() - last >= EVERY_MS) refresh();

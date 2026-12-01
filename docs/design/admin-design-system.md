@@ -1,6 +1,6 @@
 # BabySunRay Admin design system
 
-Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23; its first implementation gate (shell and product workspace, branch `admin-experience-rebuild`) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`, "the measured workroom") was rejected and is replaced here.
+Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23. Gate 1 (shell and product workspace) is accepted; Gate 2 (dashboard) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`) was rejected and is replaced here.
 
 Purpose: how the private Admin looks and behaves after the rebuild, and how pages not yet rebuilt fit in. The storefront and the guest tracking page keep First Light (`docs/design/storefront-design-system.md`); nothing here changes them.
 
@@ -51,12 +51,12 @@ shadcn/ui on Radix primitives (`components.json`, `src/components/ui`), written 
 
 Admin building blocks: `ActionForm` and its fields (`src/app/admin/_components/action-form.tsx`) now use these components. A `confirm` question opens an AlertDialog (focus on Cancel, Escape cancels) instead of the browser's `confirm()`; `danger` draws the confirming button as destructive. When an error message names a field by its label, that field is marked invalid, shows the message beneath it and takes focus; the summary alert stays.
 
-Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one series at a time, keyboard accessible, with every figure in a table under "Show the figures".
+Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one measure and one scale at a time (money received, stacked from settled COD and verified advances; or orders placed), keyboard accessible, with every figure in a table under "Show the figures", an empty state in words and no animation. Series colours `--chart-1` #85480f and `--chart-2` #c9872f pass lightness, chroma, colour-vision (ΔE 21) and 3:1 contrast checks; the money position's ordered steps are #d9a55f, #b5762f, #85480f. Colour never stands alone: every series has a legend and every figure is written.
 
 ## Patterns
 
 - Shell (`src/app/admin/_components/shell.tsx`): navigation column, sticky top bar (breadcrumbs, search and go-to with Ctrl/⌘+K, shop preview, account menu), staging band, phone bottom bar with Menu. `design="new"` pages use the full width (up to 1600 px); `design="legacy"` keeps a page's First Light components (`.of`) at its old width, drawn in the new palette.
-- Dashboard: the period switch in the title row; the order tape across the top; then one work surface divided by hairlines (the period's figures led by scale, money received first, with the one chart beside them; the latest orders; stock), and a side column with the attention queue as a ruled list and a second surface for money not yet received and the catalogue. On a phone the attention queue comes first.
+- Dashboard (`src/app/admin/dashboard`, data in `src/modules/reports/dashboard.ts`): the same parts arranged per role. Owner: orders to move as one strip; business figures with the period switch and the one chart, beside what needs attention; recent orders beside money not received yet; stock and the catalogue. Store Manager: work first, business after. Orders Staff: a board of orders to verify, pack and dispatch. Catalogue Staff: drafts to continue and what drafts miss. Inventory Staff: stock, movements and counts. Everyday steps are in the strip or the board and exceptions under "Needs attention", so nothing is said twice. The lead figure is the largest thing on the page; explanations wait under "What these figures mean"; an empty part is one line. Comparisons with the period before are figures, never percentages. The low-stock number (3, 5 or 10) is a view, not a rule.
 - New product (`src/app/admin/products/new`): name, category and web address; everything else follows on the product's page.
 - Product workspace (`src/app/admin/products/_components/product-workspace.tsx`, `_lib/workspace.ts`): one frame for every section of a product, each a real route: Overview, Name and description, Photos, Sizes and stock, Fabric and care, Size chart, Review and publish. A sticky header holds the name, the status and the section's Save, Discard and "Unsaved changes". From 1200 px the sections are listed beside the work; below that the overview lists them and each section links back. Saving stays in the section.
 - Unsaved changes (`src/app/admin/_components/unsaved.tsx`): links, Back, the command palette and other forms on the page ask "Leave without saving?" in the page; closing the tab asks through the browser.
@@ -73,7 +73,7 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one se
 | Area | State |
 | --- | --- |
 | Shell and navigation, new product, every section of the product workspace, never stocked | Rebuilt to Concept A (Gate 1) |
-| Dashboard | Phase 1 layout in the new palette; not migrated (next gate, not started) |
+| Dashboard, every role | Rebuilt to Concept A (Gate 2), awaits the founder's review |
 | Product list, every other Admin page | First Light components in the new palette, inside the new shell |
 
 The `.ad .of` rules in `globals.css` that redraw First Light components are removed page by page as pages move to `src/components/ui`. Leaving settings pages with unsaved changes still uses the browser's dialog (`useLeaveGuard`).

@@ -2141,8 +2141,8 @@
     --warning-soft: #f7eee4;
     --info: #2e5a73;
     --info-soft: #e1ecf2;
-    --chart-1: #43362e;
-    --chart-2: #a8723f;
+    --chart-1: #85480f;
+    --chart-2: #c9872f;
     --chart-3: #5e7f6a;
     --chart-4: #4f7891;
     --sidebar: #ffffff;
@@ -2290,11 +2290,6 @@
   .ad-skeleton {
     background: linear-gradient(90deg, var(--muted) 0%, #e9e5df 50%, var(--muted) 100%) 0 0 / 200% 100%;
     animation: ad-shimmer 1.4s linear infinite;
-  }
-  /* The tape's divisions: one per counted thing (--n parts), drawn as gaps in the card colour over a fill. */
-  .ad-scale {
-    background-image: linear-gradient(to right, transparent calc(100% - 2px), var(--scale-gap, var(--card)) calc(100% - 2px));
-    background-size: calc(100% / var(--n, 1)) 100%;
   }
   /* Pressable controls answer a press. */
   .ad-press {

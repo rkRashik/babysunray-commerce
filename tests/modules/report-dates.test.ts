@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dhakaDayStart, lastDays, parseDateRange, rangeInstants } from "../../src/modules/reports/dates";
-import { parseLowStockThreshold } from "../../src/modules/reports/dashboard";
+import { dhakaDayStart, lastDays, parseDateRange, previousRange, rangeInstants } from "../../src/modules/reports/dates";
 
 // Report date ranges: Dhaka calendar dates, both inclusive, as a half-open UTC interval.
 
@@ -22,6 +21,14 @@ describe("parseDateRange", () => {
     ["2024-01-01", "2026-01-01"],
   ])("refuses %s to %s", (from, to) => {
     expect(() => parseDateRange(from, to)).toThrow();
+  });
+});
+
+describe("previousRange", () => {
+  it("is as many days, ending the day before, over a month, a year and a leap day", () => {
+    expect(previousRange({ from: "2026-12-01", to: "2026-12-01" })).toEqual({ from: "2026-11-30", to: "2026-11-30" });
+    expect(previousRange({ from: "2026-01-01", to: "2026-01-07" })).toEqual({ from: "2025-12-25", to: "2025-12-31" });
+    expect(previousRange({ from: "2028-03-01", to: "2028-03-30" })).toEqual({ from: "2028-01-31", to: "2028-02-29" });
   });
 });
 
@@ -55,16 +62,5 @@ describe("Dhaka day boundaries", () => {
 
   it("handles a leap day", () => {
     expect(rangeInstants({ from: "2028-02-29", to: "2028-02-29" }).end.toISOString()).toBe("2028-02-29T18:00:00.000Z");
-  });
-});
-
-describe("low-stock threshold (Owner-chosen, view only)", () => {
-  it("is empty by default and accepts whole numbers", () => {
-    expect(parseLowStockThreshold(undefined)).toBeNull();
-    expect(parseLowStockThreshold("")).toBeNull();
-    expect(parseLowStockThreshold("5")).toBe(5);
-  });
-  it.each(["0", "-1", "2.5", "abc", "1000000"])("refuses %s", (raw) => {
-    expect(() => parseLowStockThreshold(raw)).toThrow();
   });
 });
