@@ -98,6 +98,10 @@ const save = (page: Page) => page.getByTestId("header-save").getByRole("button",
 const actionRequest = (url: URL | string) => String(url).includes("/admin/products/");
 
 test.beforeEach(async () => clearSignInLimits());
+// Contexts a test opened itself are closed even when it fails, with their pages and connections.
+test.afterEach(async ({ browser, context }) => {
+  for (const other of browser.contexts()) if (other !== context) await other.close();
+});
 
 test("the whole journey: draft, text, photos, sizes with 5, 1 and 0 in stock, size chart, review and publish", async ({ page }) => {
   test.setTimeout(300_000);
@@ -728,6 +732,8 @@ test("size chart: columns in use, adding one, and removing one never loses value
 
   // Saving again with another column added keeps every value, to the millimetre.
   await page.getByRole("button", { name: "Add Length" }).click();
+  // Adding a column moves the focus to its first value; type elsewhere only after that.
+  await expect(page.getByLabel("Length (cm), size 3-6M", { exact: true })).toBeFocused();
   await page.getByLabel("Length (cm), size 9-12M", { exact: true }).fill("58");
   await save(page).click();
   await expect(page.getByTestId("header-save")).toContainText("All changes saved");

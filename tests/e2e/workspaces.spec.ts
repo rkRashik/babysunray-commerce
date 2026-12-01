@@ -120,6 +120,8 @@ test("stock and report figures say what they mean; the money words are explained
 
   await page.goto("/admin/reports");
   const kpis = page.getByTestId("report-kpis");
+  // The figures are streamed in: read them once they are in place, once.
+  await expect(kpis).toHaveCount(1);
   await expect(kpis).toContainText("Orders placed (activity, not money)");
   await expect(kpis).toContainText("Money recorded (by the date you entered)");
   await expect(kpis).toContainText("Not sales or money received.");
