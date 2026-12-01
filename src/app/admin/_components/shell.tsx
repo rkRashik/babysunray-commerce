@@ -44,7 +44,7 @@ import { currentPrincipal } from "../_lib/session";
 import { stagingDatabase } from "../_lib/staging";
 import { CommandMenu, MobileMenuButton, NavGroup, UserMenu } from "./shell-client";
 
-type Current = "awaiting" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
+type Current = "neverstocked" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
 
 // Admin's navigation, grouped by the work it serves, the daily pages first. Every Admin screen is reachable from here.
 // Groups used now and then (`fold`) fold in the desktop sidebar unless the current page is in them, so the daily groups fit
@@ -59,8 +59,8 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
       { key: "dashboard", href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: null },
       { key: "orders", href: "/admin/orders", label: "Orders", icon: ClipboardList, permission: "orders:read" },
       { key: "products", href: "/admin", label: "Products", icon: Shirt, permission: "catalog:read" },
-      // Sizes added without stock: the handoff to whoever receives it.
-      { key: "awaiting", href: "/admin/awaiting-stock", label: "Awaiting first stock", icon: PackagePlus, permission: "stock:receive" },
+      // Active sizes without any stock movement, for whoever may receive stock.
+      { key: "neverstocked", href: "/admin/never-stocked", label: "Never stocked", icon: PackagePlus, permission: "stock:receive" },
       { key: "counts", href: "/admin/stock-counts", label: "Stock counts", icon: PackageCheck, permission: "stock:count" },
     ],
   },
@@ -398,9 +398,6 @@ const NOTICES: Record<string, string> = {
   "category-updated": "Category names saved.",
   "photo-uploaded": "Photo uploaded.",
   "photo-replaced": "Photo replaced. The old file was deleted.",
-  "photo-described": "Photo descriptions saved.",
-  "photo-moved": "Photo order saved.",
-  "photo-removed": "Photo removed and its stored file deleted.",
   reviewed: "Review recorded for the content as it is now. Nothing was published.",
   published: "Published. Customers who can open the shop see this product now; its photos are being copied to the image CDN.",
   withdrawn: "Withdrawn. The product is a draft again and no longer in the shop; its CDN photo copies are being removed.",

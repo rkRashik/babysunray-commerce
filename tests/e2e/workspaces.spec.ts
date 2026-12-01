@@ -34,9 +34,9 @@ test("a product opens on an overview with its stock and next step; its sections 
   await page.goto(`/admin/products/${id}`);
 
   await expect(page.getByTestId("product-status")).toContainText("Draft");
-  await expect(page.getByTestId("product-glance")).toContainText("1 on sale");
+  await expect(page.getByTestId("product-glance")).toContainText("Active sizes1");
   await expect(page.getByTestId("product-glance")).toContainText("On hand4");
-  await expect(page.getByTestId("product-glance")).toContainText("Available for orders4");
+  await expect(page.getByTestId("product-glance")).toContainText("Reserved0Available4");
   // The next step comes from the publication blockers: something to finish, or publishing switched off.
   await expect(page.getByTestId("next-step")).toContainText(/before you can publish|Publishing is off/);
 
@@ -211,7 +211,7 @@ test("the product list keeps less frequent filters behind one button and shows e
   await page.getByLabel("Status").selectOption("draft");
   await expect(page).toHaveURL(/status=draft/);
   await expect(chips.getByRole("link")).toHaveCount(2);
-  await chips.getByRole("link", { name: "Remove filter: Out of stock" }).click();
+  await chips.getByRole("link", { name: "Remove filter: None available" }).click();
   await expect(page).not.toHaveURL(/stock=/);
   await expect(page).toHaveURL(/status=draft/);
   await expect(chips.getByRole("link")).toHaveCount(1);

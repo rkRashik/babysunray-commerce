@@ -1,6 +1,5 @@
 import { ArrowRight, ImagePlus } from "lucide-react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { roleHasPermission } from "@/modules/auth/permissions";
@@ -42,8 +41,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
       : product.status === "archived"
         ? { small: "Archived", text: "Kept in your records only" }
         : !canWrite
-          ? canReceive && w.awaiting.size
-            ? { small: "Next", text: `${w.awaiting.size} ${w.awaiting.size === 1 ? "size is" : "sizes are"} awaiting first stock`, action: { href: href("variants"), label: "Receive stock", primary: true } }
+          ? canReceive && w.neverStocked.size
+            ? { small: "Draft, not shown to customers", text: `${w.neverStocked.size} ${w.neverStocked.size === 1 ? "size has" : "sizes have"} never been stocked`, action: { href: href("variants"), label: "Sizes and stock", primary: false } }
             : { small: "Draft", text: "Not shown to customers" }
           : publication.blockers.includes("no_approved_rule") && roleHasPermission(principal.role, "settings:write") && next?.key === "publish"
             ? { small: "Publishing is off", text: "Approve your publication requirements first", action: { href: "/admin/settings/publication", label: "Publication requirements", primary: true } }
@@ -73,7 +72,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       </Surface>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Surface aria-label="At a glance" className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-5 p-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+        <Surface aria-label="At a glance" className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-5 p-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
           {cover ? (
             <Link href={href("photos")} aria-label={`Photos (${product.media.length})`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -91,16 +90,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
             {(
               [
                 ["Price", prices.length ? (low === high ? bdt(low) : `${bdt(low)} – ${bdt(high)}`) : "No price yet"],
-                ["Sizes", active.length ? `${active.length} on sale${product.variants.length > active.length ? ` of ${product.variants.length}` : ""}` : "None yet"],
-                ["On hand", String(totals.onHand)],
-                ["Available for orders", String(totals.available)],
+                ["Active sizes", product.variants.length ? `${totals.activeSizes}${totals.deactivatedSizes ? `, ${totals.deactivatedSizes} deactivated` : ""}` : "None yet"],
+                ["Sizes available", totals.activeSizes ? `${totals.availableSizes} of ${totals.activeSizes}` : "0"],
+                ["On hand", `${totals.onHand}${totals.onHand > totals.activeOnHand ? `, ${totals.onHand - totals.activeOnHand} deactivated` : ""}`],
+                ["Reserved", String(totals.reserved)],
+                ["Available", String(totals.available)],
                 ["Category", product.category ? (product.category.nameEn ?? product.category.nameBn) : "None yet"],
                 ["Web address", `/${product.slug}`],
               ] as const
             ).map(([term, value]) => (
               <div key={term} className="flex flex-wrap justify-between gap-x-3 py-1.5 first:pt-0 last:pb-0">
                 <dt className="text-muted-foreground">{term}</dt>
-                <dd lang={term === "Category" && categoryBn ? "bn" : undefined} className={cn("font-medium break-all tabular-nums sm:text-right", (term === "Price" || term === "Sizes") && "break-normal whitespace-nowrap")}>
+                <dd lang={term === "Category" && categoryBn ? "bn" : undefined} className={cn("font-medium break-all tabular-nums sm:text-right", (term === "Price" || term === "Active sizes" || term === "On hand") && "break-normal whitespace-nowrap")}>
                   {value}
                 </dd>
               </div>
@@ -125,19 +126,14 @@ export default async function ProductPage({ params, searchParams }: Props) {
                   <li key={v.id} className={cn("grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_auto] items-center gap-x-3 border-t py-2.5 first:border-t-0", off && "text-muted-foreground")}>
                     <span className="min-w-0 text-sm">
                       <span className="block font-medium break-words">{v.size ?? "No size"}</span>
-                      <span className="block text-xs break-words text-muted-foreground">{off ? "Not on sale" : v.colour}</span>
+                      <span className="block text-xs break-words text-muted-foreground">{off ? "Deactivated" : v.colour}</span>
                     </span>
                     <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-muted">
                       <span className="block h-full rounded-full bg-[#a69c92]" style={{ width: `${(s.onHand / tallest) * 100}%` }} />
                     </span>
                     <span className="text-right text-[0.8125rem] whitespace-nowrap text-muted-foreground tabular-nums">
-                      {w.awaiting.has(v.id) ? (
-                        <Badge tone="outline">Awaiting stock</Badge>
-                      ) : (
-                        <>
-                          <b className={cn("text-sm font-semibold text-foreground", !off && s.available === 0 && "text-destructive")}>{s.onHand}</b> on hand
-                        </>
-                      )}
+                      <b className="text-sm font-semibold text-foreground">{s.onHand}</b> on hand
+                      <span className="block text-xs">{w.neverStocked.has(v.id) ? "Never stocked" : off ? null : `${s.available} available`}</span>
                     </span>
                   </li>
                 );

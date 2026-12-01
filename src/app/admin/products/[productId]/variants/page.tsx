@@ -53,7 +53,7 @@ export default async function VariantsPage({ params, searchParams }: Props) {
             onHand: level.onHand,
             reserved: level.reserved,
             available: level.available,
-            awaiting: w.awaiting.has(v.id),
+            neverStocked: w.neverStocked.has(v.id),
           };
         })}
       />

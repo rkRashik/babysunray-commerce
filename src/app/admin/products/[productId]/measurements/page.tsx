@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { getDb } from "@/db/client";
 import { formatCentimetres, MEASUREMENT_POINTS } from "@/modules/catalogue/content";
+import { usualMeasurementPoints } from "@/modules/catalogue/service";
 import { noticeFor } from "../../../_components/shell";
 import { replaceMeasurementsAction } from "../../../content-actions";
 import { MEASUREMENT_LABELS } from "../../../_lib/labels";
@@ -23,12 +25,12 @@ export default async function MeasurementsPage({ params, searchParams }: Props) 
   const { productId } = await params;
   const w = await loadProduct(productId);
   const { product } = w;
-  const { done } = await searchParams;
+  const [{ done }, usual] = await Promise.all([searchParams, product.measurements.length ? ([] as string[]) : usualMeasurementPoints(getDb(), product.categoryId)]);
   const sizes = [...new Set([...product.variants.filter((v) => v.status === "active" && v.size).map((v) => v.size as string), ...product.measurements.map((m) => m.size)])];
 
   return (
     <ProductWorkspace w={w} section="sizechart" principal={principal} notice={noticeFor(done)}>
-      <SectionHeading title="Size chart" note="Centimetres, for example 42 or 42.5. Customers see only what you fill in." />
+      <SectionHeading title="Size chart" note="Centimetres, for example 42 or 42.5. Empty fields are not shown." />
       {product.status !== "draft" ? (
         <NotEditable product={product} what="its size chart" />
       ) : sizes.length === 0 ? (
@@ -48,7 +50,7 @@ export default async function MeasurementsPage({ params, searchParams }: Props) 
           hidden={{ productId: product.id, version: String(product.version), rows: String(sizes.length), ...Object.fromEntries(sizes.map((s, i) => [`size${i}`, s])) }}
         >
           <Surface aria-label="Measurements in centimetres" className="p-5">
-            <SizeChartEditor sizes={sizes} points={MEASUREMENT_POINTS} labels={MEASUREMENT_LABELS} values={Object.fromEntries(product.measurements.map((m) => [`${m.size}|${m.point}`, formatCentimetres(m.valueMm)]))} />
+            <SizeChartEditor sizes={sizes} points={MEASUREMENT_POINTS} start={MEASUREMENT_POINTS.filter((p) => usual.includes(p))} labels={MEASUREMENT_LABELS} values={Object.fromEntries(product.measurements.map((m) => [`${m.size}|${m.point}`, formatCentimetres(m.valueMm)]))} />
           </Surface>
         </SectionForm>
       )}

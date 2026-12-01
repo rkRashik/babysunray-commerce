@@ -57,7 +57,7 @@ export async function addSizesOnce(db: Db, principal: Principal, rawProductId: s
   });
 }
 
-/** Two sizes on sale may not share a size and colour. An inactive one does not count: selling it again needs a new SKU. */
+/** Two active sizes may not share a size and colour. An inactive one does not count: selling it again needs a new SKU. */
 async function refuseDuplicate(tx: Db, v: { id: string; productId: string; size: string | null; colour: string | null }): Promise<void> {
   const same = (column: typeof variants.size | typeof variants.colour, value: string | null) => sql`lower(coalesce(${column}, '')) = lower(${value ?? ""})`;
   const [other] = await tx
@@ -67,16 +67,17 @@ async function refuseDuplicate(tx: Db, v: { id: string; productId: string; size:
   if (other) throw new DomainError("INVALID_INPUT", `${v.size ?? "No size"}, ${v.colour ?? "no colour"} already exists for this product (${other.sku}).`);
 }
 
-export type AwaitingSize = { variantId: string; sku: string; size: string | null; colour: string | null; productId: string; nameEn: string | null; nameBn: string | null; slug: string };
+export type NeverStockedSize = { variantId: string; sku: string; size: string | null; colour: string | null; productId: string; nameEn: string | null; nameBn: string | null; slug: string };
 
-/** The most sizes one read of the handoff list returns. */
-export const MAX_AWAITING = 200;
+/** The most sizes one read of the list returns. */
+export const MAX_NEVER_STOCKED = 200;
 
 /**
- * Active sizes of draft and published products that have never had a stock movement: the handoff from whoever added the
- * size to whoever receives stock. Reads the ledger, so nothing has to be marked; the first movement takes a size off the list.
+ * Active sizes of draft and published products that have no stock movement of any kind. That is all the ledger can say: it
+ * holds no receipt of zero and no record of stock being expected, so a size left at 0 on purpose and one waiting for its
+ * first delivery look the same here, and neither is called a pending task. The first movement takes a size off the list.
  */
-export async function awaitingFirstStock(db: Db, productId?: string): Promise<AwaitingSize[]> {
+export async function neverStocked(db: Db, productId?: string): Promise<NeverStockedSize[]> {
   return db
     .select({ variantId: variants.id, sku: variants.sku, size: variants.size, colour: variants.colour, productId: products.id, nameEn: products.nameEn, nameBn: products.nameBn, slug: products.slug })
     .from(variants)
@@ -90,5 +91,5 @@ export async function awaitingFirstStock(db: Db, productId?: string): Promise<Aw
       ),
     )
     .orderBy(asc(products.createdAt), asc(products.id), asc(variants.createdAt), asc(variants.sku))
-    .limit(MAX_AWAITING);
+    .limit(MAX_NEVER_STOCKED);
 }

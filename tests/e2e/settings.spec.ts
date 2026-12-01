@@ -168,6 +168,8 @@ test("the changed pages work with the keyboard, pass axe, and fit a phone with 4
 
   // Product photos and catalogue import use the same file picker.
   await page.goto(`/admin/products/${id}/photos`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Add the main photo" }).click();
   await expectKeyboardFilePicker(page, /^Photo \(required\)$/);
   await expectNoAxeViolations(page);
   await page.goto("/admin/import");

@@ -16,7 +16,7 @@ import { EditSizeSheet, type EditableSize } from "./edit-size-sheet";
 import { ReceiveSheet, type ReceiveTarget, useUnconfirmedReceipts } from "./receive-sheet";
 import { answerWithin, newRow, NO_ANSWER, NO_SIZE, OTHER_SIZE, pendingStore, type Row, rowErrors, type RowErrors, sizeOf, sizesKey, skuOf, toRequest, units } from "./size-values";
 
-export type SavedSizeRow = EditableSize & { price: string; onHand: number; available: number; awaiting: boolean };
+export type SavedSizeRow = EditableSize & { price: string; onHand: number; available: number; neverStocked: boolean };
 
 type Props = {
   productId: string;
@@ -68,6 +68,8 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
   const bad = errors.filter((e) => Object.keys(e).length > 0).length;
   const newUnits = canReceive ? rows.reduce((n, r) => n + (typeof units(r.quantity) === "number" ? (units(r.quantity) as number) : 0), 0) : 0;
   const onHand = saved.reduce((n, v) => n + v.onHand, 0);
+  const reserved = saved.reduce((n, v) => n + v.reserved, 0);
+  const available = saved.reduce((n, v) => n + (v.status === "active" ? v.available : 0), 0);
   const editing = edit ? (saved.find((v) => v.id === edit.id && v.version === edit.version) ?? null) : null;
 
   // A save whose answer never came, kept through a reload: shown as not confirmed, with the same keys. Read after the first
@@ -109,7 +111,7 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
     pendingStore.clear(storeKey);
     reset();
     setQuick((q) => ({ ...q, open: false }));
-    showSaved(received ? `${sizes(count)} saved, ${pieces(received)} received` : canReceive ? `${sizes(count)} saved` : `${sizes(count)} saved, awaiting first stock`);
+    showSaved(received ? `${sizes(count)} saved, ${pieces(received)} received` : canReceive ? `${sizes(count)} saved` : `${sizes(count)} saved, no stock recorded`);
     router.refresh();
   }
   async function send() {
@@ -164,7 +166,7 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
 
   return (
     <div className="space-y-5" data-unconfirmed={uncertain || undefined}>
-      {canWrite && !canReceive && draft ? <p className="rounded-lg bg-muted px-4 py-2.5 text-[0.8125rem]">New sizes show as awaiting stock until the Owner, a Store Manager or Inventory Staff receive it.</p> : null}
+      {canWrite && !canReceive && draft ? <p className="rounded-lg bg-muted px-4 py-2.5 text-[0.8125rem]">You add sizes without stock. The Owner, a Store Manager or Inventory Staff receive it.</p> : null}
       {!canWrite ? <p className="rounded-lg bg-muted px-4 py-2.5 text-[0.8125rem]">{canReceive ? "You can receive stock. Sizes and prices are changed by the Owner, a Store Manager or Catalogue Staff." : "Sizes, prices and stock are read only for your role."}</p> : null}
 
       <form ref={form} id={formId} onSubmit={submit} noValidate className="space-y-3">
@@ -213,12 +215,10 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
                   <span role="cell" className="text-right text-sm tabular-nums">
                     {pending ? (
                       <Badge tone="warning">Not confirmed</Badge>
-                    ) : v.awaiting ? (
-                      <Badge tone="outline">Awaiting stock</Badge>
                     ) : (
                       <>
-                        <span className={cn("block font-semibold", !off && v.available === 0 && "text-destructive")}>{v.onHand} on hand</span>
-                        <span className="block text-xs text-muted-foreground">{off ? "Not on sale" : `${v.available} available`}</span>
+                        <span className={cn("block font-semibold", !draft && !off && v.available === 0 && "text-destructive")}>{v.onHand} on hand</span>
+                        <span className="block text-xs text-muted-foreground">{off ? "Deactivated" : v.neverStocked ? "Never stocked" : `${v.available} available${v.reserved ? `, ${v.reserved} reserved` : ""}`}</span>
                       </>
                     )}
                   </span>
@@ -226,10 +226,10 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
                     {canReceive && !off ? (
                       <Button
                         type="button"
-                        variant={v.awaiting || pending ? "default" : "outline"}
+                        variant={pending ? "default" : "outline"}
                         size="sm"
                         aria-label={`${pending ? "Check the receipt for" : "Receive stock for"} ${sizeLabel(v)}`}
-                        onClick={() => setReceive({ sku: v.sku, label: sizeLabel(v), product: productTitle, productLang, onHand: v.onHand, first: v.awaiting })}
+                        onClick={() => setReceive({ sku: v.sku, label: sizeLabel(v), product: productTitle, productLang, onHand: v.onHand, first: v.neverStocked })}
                       >
                         {pending ? <RefreshCw aria-hidden="true" /> : <PackagePlus aria-hidden="true" />}
                         {pending ? "Check" : "Receive"}
@@ -246,7 +246,6 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
                     <Link href={`/admin/skus/${encodeURIComponent(v.sku)}`} aria-label={`Stock of ${v.sku}`} className="inline-flex min-h-11 items-center font-mono [overflow-wrap:anywhere] text-foreground lg:min-h-6">
                       {v.sku}
                     </Link>
-                    {off && v.onHand > 0 ? <span>, deactivated</span> : null}
                   </span>
                 </div>
               );
@@ -297,6 +296,16 @@ export function SizesEditor({ productId, productTitle, productLang, stem, draft,
                   <span>
                     {rows.length && canReceive ? "On hand after saving" : "On hand"} <b className="text-base font-semibold text-foreground">{onHand + newUnits}</b>
                   </span>
+                  {rows.length === 0 && saved.length ? (
+                    <>
+                      <span>
+                        Reserved <b className="text-base font-semibold text-foreground">{reserved}</b>
+                      </span>
+                      <span>
+                        Available <b className="text-base font-semibold text-foreground">{available}</b>
+                      </span>
+                    </>
+                  ) : null}
                 </>
               )}
             </p>
@@ -566,7 +575,7 @@ function NewSizeRow({
           </>
         ) : (
           <span className="flex min-h-9 items-center md:justify-end">
-            <Badge tone="outline">Awaiting stock</Badge>
+            <span className="text-sm text-muted-foreground">No stock</span>
           </span>
         )}
       </span>

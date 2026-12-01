@@ -248,6 +248,13 @@ export async function replaceMeasurements(db: Db, productId: string, expectedVer
   });
 }
 
+/** The measurements other products of this category use: what an empty size chart starts with. */
+export async function usualMeasurementPoints(db: Db, categoryId: string | null): Promise<string[]> {
+  if (!categoryId) return [];
+  const rows = await db.selectDistinct({ point: productMeasurements.point }).from(productMeasurements).innerJoin(products, eq(products.id, productMeasurements.productId)).where(eq(products.categoryId, categoryId));
+  return rows.map((r) => r.point);
+}
+
 /** Size and colour names already used in the shop, offered as choices for a new size. */
 export async function usedSizesAndColours(db: Db): Promise<{ sizes: string[]; colours: string[] }> {
   const [sizes, colours] = await Promise.all([
@@ -446,12 +453,16 @@ export async function listProducts(
 /** What the Admin product list shows beside each product: active-variant prices and stock, the first photo, the category. */
 export type ProductListSummary = {
   activeVariants: number;
+  /** Active variants with at least one unit available. */
+  availableVariants: number;
   minPricePaisa: number | null;
   maxPricePaisa: number | null;
   /** Units available to sell: on hand minus reserved, active variants only. */
   availableUnits: number;
   /** Units physically held, every variant of the product (an archived product's stock is still in the room). */
   onHandUnits: number;
+  /** Units held for orders, every variant of the product. */
+  reservedUnits: number;
   firstMediaId: string | null;
   categoryName: string | null;
 };
@@ -470,10 +481,12 @@ export async function productListSummaries(db: Db, productIds: string[]): Promis
     .select({
       id: products.id,
       activeVariants: sql<number>`(select count(*) from ${variants} v where v.product_id = ${outerId} and v.status = 'active')`.mapWith(Number),
+      availableVariants: sql<number>`(select count(*) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId} and v.status = 'active' and b.on_hand > b.reserved)`.mapWith(Number),
       minPricePaisa: sql<number | null>`(select min(v.price_paisa) from ${variants} v where v.product_id = ${outerId} and v.status = 'active')`,
       maxPricePaisa: sql<number | null>`(select max(v.price_paisa) from ${variants} v where v.product_id = ${outerId} and v.status = 'active')`,
       availableUnits: sql<number>`(select coalesce(sum(greatest(b.on_hand - b.reserved, 0)), 0) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId} and v.status = 'active')`.mapWith(Number),
       onHandUnits: sql<number>`(select coalesce(sum(b.on_hand), 0) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId})`.mapWith(Number),
+      reservedUnits: sql<number>`(select coalesce(sum(b.reserved), 0) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId})`.mapWith(Number),
       firstMediaId: sql<string | null>`(select m.id from ${productMedia} m where m.product_id = ${outerId} order by m.position, m.created_at limit 1)`,
       categoryName: sql<string | null>`(select coalesce(c.name_en, c.name_bn, c.slug) from ${productCategories} c where c.id = ${outerCategory})`,
     })

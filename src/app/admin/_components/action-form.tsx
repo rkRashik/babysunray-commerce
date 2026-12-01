@@ -6,7 +6,7 @@ import { createContext, useActionState, useContext, useEffect, useId, useRef, us
 import { useFormStatus } from "react-dom";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Input, inputClass, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { FormState } from "../actions";
 
@@ -17,6 +17,9 @@ import type { FormState } from "../actions";
 const Values = createContext<Record<string, string> | null>(null);
 /** The action's error message; a field whose label starts it marks itself invalid and shows it (messages name the field by its label). */
 const ErrorText = createContext<string | null>(null);
+
+/** The form's error message, for a field that names itself in its own way. */
+export const useFormError = () => useContext(ErrorText);
 
 /** Set by EditableSection: the form then shows Cancel beside its submit button. */
 export const CancelEdit = createContext<(() => void) | null>(null);
@@ -396,23 +399,4 @@ export function SelectField({ name, label, options, defaultValue, hint }: { name
       ) : null}
     </div>
   );
-}
-
-/** An input for a table cell, named by its column and row header (aria-label), keeping typed values after an error. */
-export function CellInput({
-  name,
-  label,
-  defaultValue,
-  inputMode = "decimal",
-  disabled,
-}: {
-  name: string;
-  label: string;
-  defaultValue?: string;
-  inputMode?: "decimal" | "numeric" | "text";
-  /** Not sent with the form (a column the Owner removed). */
-  disabled?: boolean;
-}) {
-  const value = useValue(name, defaultValue);
-  return <input type="text" name={name} aria-label={label} inputMode={inputMode} autoComplete="off" defaultValue={value} disabled={disabled} className={cn(inputClass, "h-11 w-20 px-2 text-right tabular-nums lg:h-9")} />;
 }

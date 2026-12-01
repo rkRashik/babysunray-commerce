@@ -7,7 +7,7 @@ import { evaluateReadiness, type ReadinessItem } from "@/modules/catalogue/readi
 import { reviewStates } from "@/modules/catalogue/review";
 import { getProductWithVariants } from "@/modules/catalogue/service";
 import { DomainError } from "@/modules/domain-error";
-import { awaitingFirstStock } from "@/modules/inventory/opening-stock";
+import { neverStocked } from "@/modules/inventory/opening-stock";
 import { getStockLevels, type StockLevel } from "@/modules/inventory/service";
 
 // The product workspace's shared reading: the product, the publication rule in force, its review and what publishing
@@ -19,14 +19,14 @@ export const loadProduct = cache(async (productId: string) => {
     if (error instanceof DomainError && (error.code === "PRODUCT_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
     throw error;
   });
-  const [rule, reviews, levels, awaiting] = await Promise.all([
+  const [rule, reviews, levels, unstocked] = await Promise.all([
     publicationRuleFor(db),
     reviewStates(db, [product.id]),
     getStockLevels(db, product.variants.map((v) => v.id)),
-    awaitingFirstStock(db, product.id),
+    neverStocked(db, product.id),
   ]);
   const publication = await publicationState(db, product.id, rule);
-  return { product, rule, review: reviews.get(product.id), publication, readiness: evaluateReadiness(product), levels, awaiting: new Set(awaiting.map((a) => a.variantId)) };
+  return { product, rule, review: reviews.get(product.id), publication, readiness: evaluateReadiness(product), levels, neverStocked: new Set(unstocked.map((s) => s.variantId)) };
 });
 
 export type Workspace = Awaited<ReturnType<typeof loadProduct>>;
@@ -67,11 +67,21 @@ export function sectionState(key: SectionKey, w: Workspace): { state: SectionSta
 const noStock: Pick<StockLevel, "onHand" | "reserved" | "available"> = { onHand: 0, reserved: 0, available: 0 };
 export const levelOf = (w: Workspace, variantId: string) => w.levels.get(variantId) ?? noStock;
 
-/** Units in the room (every size), and units new orders can take (sizes on sale only: an inactive one cannot be ordered). */
-export function stockTotals(w: Workspace): { onHand: number; available: number } {
+/**
+ * The words used everywhere: an active size can be sold once the product is published; on hand is every piece in the room
+ * (deactivated sizes too); reserved is held for orders; available is on hand less reserved, active sizes only.
+ */
+export function stockTotals(w: Workspace) {
+  const active = w.product.variants.filter((v) => v.status === "active");
+  const sum = (variants: typeof active, key: "onHand" | "reserved" | "available") => variants.reduce((n, v) => n + levelOf(w, v.id)[key], 0);
   return {
-    onHand: w.product.variants.reduce((n, v) => n + levelOf(w, v.id).onHand, 0),
-    available: w.product.variants.reduce((n, v) => n + (v.status === "active" ? levelOf(w, v.id).available : 0), 0),
+    activeSizes: active.length,
+    availableSizes: active.filter((v) => levelOf(w, v.id).available > 0).length,
+    deactivatedSizes: w.product.variants.length - active.length,
+    onHand: sum(w.product.variants, "onHand"),
+    activeOnHand: sum(active, "onHand"),
+    reserved: sum(w.product.variants, "reserved"),
+    available: sum(active, "available"),
   };
 }
 
@@ -90,9 +100,9 @@ export function sectionNote(key: SectionKey, w: Workspace): string {
     case "photos":
       return product.media.length ? count(product.media.length, "photo") : "None yet";
     case "variants": {
-      const active = product.variants.filter((v) => v.status === "active").length;
       if (!product.variants.length) return "None yet";
-      return `${count(active, "size")}, ${stockTotals(w).onHand} on hand${w.awaiting.size ? `, ${w.awaiting.size} awaiting` : ""}`;
+      const t = stockTotals(w);
+      return `${count(t.activeSizes, "active size")}, ${t.onHand} on hand`;
     }
     case "fabric":
       return product.fabricConfirmedAt ? "Fabric confirmed" : "Fabric not confirmed";
@@ -137,5 +147,5 @@ const NEXT_TEXT: Record<string, string> = {
   photo: "Add a photo",
   alt: "Describe each photo in English and Bangla",
   variant: "Add a size with its price",
-  sizes: "Give every size on sale a size name",
+  sizes: "Give every active size a size name",
 };

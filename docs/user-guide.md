@@ -231,17 +231,17 @@ Changes are saved with **Save** at the top, which also says whether anything is 
 | Part | What to do |
 |---|---|
 | **Name and description** | Name, description, size or age guidance, category, featured. |
-| **Photos** | Add photos one at a time and say what each shows in English and Bangla. The first is the **Main photo**; the star and arrow buttons change the order. **Replace or remove photo N** opens under each photo. |
+| **Photos** | Press **Add photo** for each one and say what it shows in English and Bangla. The first is the **Main photo**. The arrows under a photo change the order. **Edit** opens one photo: its descriptions, **Make this the main photo**, replace and remove. |
 | **Sizes and stock** | Tick the sizes, type the colour and price, press **Add rows**, then type the **starting stock** of each (0 if there is none yet). **Save** asks you to confirm the pieces before they are received. Each size gets its own code (SKU): you can change it before saving, never after. Later, **Receive** adds stock, and the pencil changes a draft's size, colour or price. **Deactivate** stops selling a size and cannot be undone. |
 | **Fabric and care** | Fabric and care in both languages, and your confirmation of the fabric. |
-| **Size chart** | Measurements in centimetres for each size. Untick a measurement you do not use. |
-| **Review and publish** | What customers will see, what is still missing (each with **Fix**), your review, and publishing. |
+| **Size chart** | Measurements in centimetres for each size. Press **+ Chest** (and so on) to add what you measure. Removing a measurement that has values asks first, and nothing is deleted until you save. |
+| **Review and publish** | Two steps, **Review** and **Publish**, with what is still needed (each with **Fix**) and the content itself. |
 
 **Archive product** is in the **More** menu (three dots), because it cannot be undone here.
 
 **If the connection drops while saving sizes or stock**, the page says it could not confirm what was saved. Press **Check what was saved**. If it was not, **Save again** is safe: nothing is counted twice.
 
-**Awaiting first stock** in the menu lists sizes that have never had stock, for whoever receives it.
+**Stock words:** an *active* size can be sold once the product is published. *On hand* is what you have, *reserved* is held for orders, *available* is the rest. *Never stocked* means no stock was ever recorded for that size; it is fine to leave a size at 0. **Never stocked** in the menu lists those sizes.
 
 > **Fabric:** only write what you can prove (the care label or the supplier's paper). Avoid words like "organic" or "100% safe" without proof. Tick the confirmation box once it's correct.
 

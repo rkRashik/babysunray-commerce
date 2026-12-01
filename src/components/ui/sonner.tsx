@@ -30,8 +30,19 @@ export function Toaster() {
   );
 }
 
-/** A confirmation of something the server has already done: one slot, announced politely, never moving focus. */
+// Whether the page has a `done` notice, and whether its next re-run is only a client component reading the page again after a
+// notice of its own: the router keeps the old `done` in that request, and the old notice must not replace the new one.
+let mounted = false;
+let refreshing = false;
+
+/** A confirmation of something the server has already done, shown by a client component that then refreshes the page. */
 export function showSaved(message: string) {
+  refreshing = mounted;
+  show(message);
+}
+
+/** One slot, announced politely, never moving focus. */
+function show(message: string) {
   toast.custom(
     (t) => (
       <div role="status" className="flex w-full items-start gap-2.5 rounded-xl border bg-card py-3 pr-1.5 pl-3.5 text-sm text-card-foreground shadow-pop sm:w-[22rem] lg:w-full">
@@ -50,10 +61,18 @@ export function showSaved(message: string) {
 export function SavedNotice({ message, id }: { message: string; id: string }) {
   // One slot for notices: a new one replaces the last instead of stacking (`id` only re-runs this for a new answer).
   useEffect(() => {
+    mounted = true;
+    return () => {
+      mounted = refreshing = false;
+    };
+  }, []);
+  useEffect(() => {
+    const old = refreshing;
+    refreshing = false;
     // After the Toaster has subscribed (it mounts in the same commit); the id keeps a re-render from showing it twice.
     const timer = setTimeout(
       () => {
-        showSaved(message);
+        if (!old) show(message);
         const url = new URL(window.location.href);
         if (url.searchParams.has("done")) {
           url.searchParams.delete("done");

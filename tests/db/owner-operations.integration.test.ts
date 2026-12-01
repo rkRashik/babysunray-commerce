@@ -19,7 +19,7 @@ import {
   setDeliveryZoneOnce,
   submitOrderOnce,
 } from "../../src/modules/orders/operations";
-import { productListSummaries } from "../../src/modules/catalogue/service";
+import { createVariant, deactivateVariant, productListSummaries } from "../../src/modules/catalogue/service";
 import { classifyOrderSearch, getOrderDetail, listOrders } from "../../src/modules/orders/queries";
 import { dhakaToday } from "../../src/modules/orders/rules";
 import { getDashboard } from "../../src/modules/reports/dashboard";
@@ -244,7 +244,15 @@ describe("product list summaries", () => {
     const { product, variant } = await createTestVariant(db, "summary");
     await receiveStock(db, { sku: variant.sku, quantity: 4, actor: TEST_ACTOR });
     const summaries = await productListSummaries(db, [product.id]);
-    expect(summaries.get(product.id)).toMatchObject({ activeVariants: 1, minPricePaisa: variant.pricePaisa, maxPricePaisa: variant.pricePaisa, availableUnits: 4, firstMediaId: null });
+    expect(summaries.get(product.id)).toMatchObject({ activeVariants: 1, minPricePaisa: variant.pricePaisa, maxPricePaisa: variant.pricePaisa, availableVariants: 1, availableUnits: 4, onHandUnits: 4, reservedUnits: 0, firstMediaId: null });
+    // A second active size at zero, and a deactivated one with stock: active, available, on hand and reserved stay four different numbers.
+    const zero = await createVariant(db, { productId: product.id, sku: `${variant.sku}-Z`, size: "3-6M", pricePaisa: 100 });
+    const off = await createVariant(db, { productId: product.id, sku: `${variant.sku}-X`, size: "6-9M", pricePaisa: 100 });
+    await receiveStock(db, { sku: off.sku, quantity: 3, actor: TEST_ACTOR });
+    await deactivateVariant(db, off.id);
+    await submit([{ sku: variant.sku, quantity: 1 }]);
+    expect(zero.status).toBe("active");
+    expect((await productListSummaries(db, [product.id])).get(product.id)).toMatchObject({ activeVariants: 2, availableVariants: 1, availableUnits: 3, onHandUnits: 7, reservedUnits: 1 });
     expect((await productListSummaries(db, [])).size).toBe(0);
   });
 });

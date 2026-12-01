@@ -10,12 +10,12 @@ import { sizeLabel } from "../products/_components/sizes-editor";
 
 type Group = { productId: string; title: string; lang?: string; sizes: { variantId: string; sku: string; size: string | null; colour: string | null }[] };
 
-export function AwaitingList({ groups, userId }: { groups: Group[]; userId: string }) {
+export function NeverStockedList({ groups, userId }: { groups: Group[]; userId: string }) {
   const [receive, setReceive] = useState<ReceiveTarget | null>(null);
   const unconfirmed = useUnconfirmedReceipts(userId, groups.flatMap((g) => g.sizes.map((s) => s.sku)), receive);
   return (
     <>
-      {groups.length === 0 ? <p className="max-w-3xl rounded-xl border bg-card px-5 py-6 text-sm">Every size has had stock.</p> : null}
+      {groups.length === 0 ? <p className="max-w-3xl rounded-xl border bg-card px-5 py-6 text-sm">Every active size has had stock.</p> : null}
       <div className="grid max-w-6xl items-start gap-5 lg:grid-cols-2">
         {groups.map((g) => (
           <section key={g.productId} aria-labelledby={`p-${g.productId}`} className="min-w-0 rounded-xl border bg-card">
@@ -36,7 +36,7 @@ export function AwaitingList({ groups, userId }: { groups: Group[]; userId: stri
                       <Badge tone="warning">Not confirmed</Badge>
                     </span>
                   ) : null}
-                  <Button type="button" size="sm" aria-label={`${unconfirmed.includes(s.sku) ? "Check the receipt for" : "Receive stock for"} ${g.title}, ${sizeLabel(s)}`} onClick={() => setReceive({ sku: s.sku, label: sizeLabel(s), product: g.title, productLang: g.lang, onHand: 0, first: true })}>
+                  <Button type="button" size="sm" variant="outline" aria-label={`${unconfirmed.includes(s.sku) ? "Check the receipt for" : "Receive stock for"} ${g.title}, ${sizeLabel(s)}`} onClick={() => setReceive({ sku: s.sku, label: sizeLabel(s), product: g.title, productLang: g.lang, onHand: 0, first: true })}>
                     {unconfirmed.includes(s.sku) ? <RefreshCw aria-hidden="true" /> : <PackagePlus aria-hidden="true" />}
                     {unconfirmed.includes(s.sku) ? "Check" : "Receive"}
                   </Button>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ArrowLeft, Check, ChevronRight, CircleDashed, Eye, ImageOff, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CircleDashed, Eye, ImageOff } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -132,9 +132,8 @@ function SectionNav({ w, section, canWrite, className, list = false }: { w: Work
       <ol className={list ? "divide-y" : "sticky top-36 space-y-0.5"}>
         {SECTIONS.filter((s) => (canWrite || !s.writes) && !(list && s.key === "overview")).map((s) => {
           const { state } = sectionState(s.key, w);
-          const waiting = s.key === "variants" && w.awaiting.size > 0;
           const current = s.key === section;
-          const word = waiting ? "stock awaited" : state === "done" ? "complete" : state === "todo" ? "to do" : state === "optional" ? "optional left" : null;
+          const word = state === "done" ? "complete" : state === "todo" ? "to do" : state === "optional" ? "optional left" : null;
           return (
             <li key={s.key} data-state={state}>
               <Link
@@ -147,9 +146,7 @@ function SectionNav({ w, section, canWrite, className, list = false }: { w: Work
                 )}
               >
                 <span aria-hidden="true" className="flex justify-center">
-                  {waiting ? (
-                    <TriangleAlert className="size-4 text-warning" />
-                  ) : state === "done" ? (
+                  {state === "done" ? (
                     <Check className="size-4 text-success" strokeWidth={2.25} />
                   ) : state === "none" ? (
                     <span className="size-2 rounded-full bg-primary" />

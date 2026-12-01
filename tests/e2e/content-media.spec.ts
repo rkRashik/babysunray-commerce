@@ -21,7 +21,7 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   const sku = await seedSku(2);
   const product = await productOf(sku);
   await page.goto(`/admin/products/${product.id}/publish`);
-  await expect(page.getByTestId("readiness")).toContainText("Needed");
+  await expect(page.getByTestId("readiness")).toContainText("Still needed");
   await expect(met(page, "name")).toHaveAttribute("data-met", "false");
   await expect(met(page, "name")).toContainText("Missing: Bangla.");
   await expect(met(page, "policies")).toHaveAttribute("data-met", "false");
@@ -67,6 +67,8 @@ test("bilingual content, a confirmed fabric statement, a category and a size cha
   await expect(met(page, "fabric")).toHaveAttribute("data-met", "false");
 
   await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Size chart/ }).click();
+  await page.getByRole("button", { name: "Add Chest" }).click();
+  await page.getByRole("button", { name: "Add Length" }).click();
   await page.getByLabel("Chest (cm), size 0-3M", { exact: true }).fill("24.55");
   await page.getByLabel("Length (cm), size 0-3M", { exact: true }).fill("38");
   await submitAndWait(page, headerSave(page));
@@ -132,7 +134,15 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   const sku = await seedSku(1);
   const product = await productOf(sku);
   await page.goto(`/admin/products/${product.id}/photos`);
-  const add = page.getByRole("region", { name: /^Add (a|the main) photo/ });
+  const add = page.getByRole("dialog", { name: /^Add (a|the main) photo/ });
+  // An upload is a full page load: a press before its script has taken over does nothing.
+  const opened = (button: string | RegExp) =>
+    expect(async () => {
+      if (!(await page.getByRole("dialog").isVisible())) await page.getByRole("button", { name: button }).click();
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+  const openAdd = () => opened(/^Add (the main )?photo$/);
+  await openAdd();
   await add.getByLabel(/^Photo/).setInputFiles({ name: "front.png", mimeType: "image/png", buffer: await photo(200) });
   await add.getByLabel("What the photo shows (English)").fill("Fictional romper, front");
   await add.getByRole("button", { name: "Upload photo" }).click();
@@ -143,37 +153,41 @@ test("fictional photos: upload, refuse a fake image, describe, reorder, replace 
   await expect.poll(() => first.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 
   // A text file pretending to be a PNG is refused, and nothing is stored.
+  await openAdd();
   await add.getByLabel(/^Photo/).setInputFiles({ name: "fake.png", mimeType: "image/png", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>") });
   await add.getByRole("button", { name: "Upload photo" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("must be a JPEG, PNG or WebP photo");
 
+  await openAdd();
   await add.getByLabel(/^Photo/).setInputFiles({ name: "back.jpg", mimeType: "image/jpeg", buffer: await photo(60, "jpeg") });
   await add.getByRole("button", { name: "Upload photo" }).click();
   await expect(page.getByRole("status")).toHaveText("Photo uploaded.");
-  const second = page.getByTestId("photo-1");
-  // Descriptions are beside the photo; replacing and removing wait behind each photo's own panel.
+  // Describing, replacing and removing happen in the photo's panel.
+  await opened("Edit photo 2");
+  const second = page.getByRole("dialog");
   await second.getByLabel("What the photo shows (English)").fill("Fictional romper, back");
   await second.getByLabel("What the photo shows (Bangla)").fill("কাল্পনিক রম্পার, পেছন");
   await submitAndWait(page, second.getByRole("button", { name: "Save descriptions" }));
   await expect(page.getByRole("status")).toHaveText("Photo descriptions saved.");
-  await submitAndWait(page, page.getByRole("button", { name: "Show photo 2 first" }));
+  await opened("Edit photo 2");
+  await submitAndWait(page, page.getByRole("button", { name: "Make this the main photo" }));
   await expect(page.getByTestId("photo-0").getByRole("img")).toHaveAttribute("alt", "Fictional romper, back");
 
   // Replace the second photo (now the front one): same place, same description, new file.
   const files = () => readdirSync(process.env.E2E_MEDIA_DIR!).filter((f) => f.endsWith(".png") || f.endsWith(".jpg") || f.endsWith(".webp"));
   const before = files().length;
-  await page.getByTestId("photo-1").getByText("Replace or remove photo 2").click();
-  await page.getByTestId("photo-1").getByLabel(/^New photo/).setInputFiles({ name: "front-2.png", mimeType: "image/png", buffer: await photo(10) });
-  await page.getByTestId("photo-1").getByRole("button", { name: "Replace photo" }).click();
+  await opened("Edit photo 2");
+  await page.getByRole("dialog").getByLabel(/^New photo/).setInputFiles({ name: "front-2.png", mimeType: "image/png", buffer: await photo(10) });
+  await page.getByRole("dialog").getByRole("button", { name: "Replace photo" }).click();
   await expect(page.getByRole("status")).toContainText("Photo replaced");
   await expect(page.getByTestId("photo-1").getByRole("img")).toHaveAttribute("alt", "Fictional romper, front");
   expect(files().length).toBe(before);
 
   // Removing needs the tick as well as the dialog; the stored file goes with the record.
-  const remove = page.getByTestId("photo-1");
-  await remove.getByText("Replace or remove photo 2").click();
+  await opened("Edit photo 2");
+  const remove = page.getByRole("dialog");
   await submitAndWait(page, remove.getByRole("button", { name: "Remove photo 2" }));
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Tick the box");
+  await expect(remove.getByRole("alert")).toContainText("Tick the box");
   await remove.getByLabel("Yes, remove photo 2 and delete its stored file").check();
   await submitAndWait(page, remove.getByRole("button", { name: "Remove photo 2" }));
   await expect(page.getByRole("status")).toHaveText("Photo removed and its stored file deleted.");

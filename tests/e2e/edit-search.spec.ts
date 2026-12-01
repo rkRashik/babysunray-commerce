@@ -115,7 +115,7 @@ test("archive and deactivate ask first; cancelling changes nothing", async ({ pa
   await page.getByTestId("confirm-accept").click();
   await expect(page.getByRole("status")).toHaveText("Size deactivated.");
   await expect(size).toHaveAttribute("data-status", "inactive");
-  await expect(size).toContainText("Not on sale");
+  await expect(size).toContainText("Deactivated");
   await expect(size.getByRole("button")).toHaveCount(0);
 
   // Archiving is behind "More": its dialog says what happens; keeping the product changes nothing.

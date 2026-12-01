@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { Db } from "../../src/db/database";
 import type { SizeRow } from "../../src/app/admin/products/size-actions";
 import { count, createTestAuth, createTestUser, signIn } from "../support/auth";
-import { withFailingInserts } from "../support/fixtures";
+import { TEST_ACTOR, withFailingInserts } from "../support/fixtures";
 import { createTestDb } from "../support/test-database";
 
 // A product's new sizes with their opening stock, through the Server Actions the Admin editor calls (sign-in from next/headers),
@@ -26,8 +26,8 @@ vi.mock("next/navigation", () => ({
 const { saveSizesAction, receiveSizeAction, recordedKeysAction } = await import("../../src/app/admin/products/size-actions");
 const { createProductAction } = await import("../../src/app/admin/actions");
 const { createProduct, createVariant, deactivateVariant, getProductWithVariants } = await import("../../src/modules/catalogue/service");
-const { awaitingFirstStock } = await import("../../src/modules/inventory/opening-stock");
-const { getStockLevel, listStockMovements } = await import("../../src/modules/inventory/service");
+const { neverStocked } = await import("../../src/modules/inventory/opening-stock");
+const { adjustStock, getStockLevel, listStockMovements } = await import("../../src/modules/inventory/service");
 
 const PASSWORD = "opening stock long password";
 const ROLES = ["owner", "manager", "catalogue", "inventory", "orders"] as const;
@@ -251,16 +251,32 @@ describe("roles", () => {
     const product = await draft();
     const rows = [row({ quantity: "" }), row({ size: "6-9M", quantity: "" })];
     await saveSizesAction({ productId: product.id, rows });
-    expect((await awaitingFirstStock(db, product.id)).map((a) => a.sku).sort()).toEqual(rows.map((r) => r.sku).sort());
+    expect((await neverStocked(db, product.id)).map((a) => a.sku).sort()).toEqual(rows.map((r) => r.sku).sort());
 
     as("inventory");
     expect(await saveSizesAction({ productId: product.id, rows: [row({ size: "9-12M" })] })).toMatchObject({ status: "refused" });
     expect(await receiveSizeAction({ key: randomUUID(), sku: rows[0].sku, quantity: "5", note: "Opening stock" })).toMatchObject({ status: "recorded", onHand: 5, replayed: false });
-    expect((await awaitingFirstStock(db, product.id)).map((a) => a.sku)).toEqual([rows[1].sku]);
+    expect((await neverStocked(db, product.id)).map((a) => a.sku)).toEqual([rows[1].sku]);
     expect((await listStockMovements(db, rows[0].sku)).map((m) => [m.quantityDelta, m.actorUserId])).toEqual([[5, ids.inventory]]);
 
     await pool.query("update products set status = 'archived' where id = $1", [product.id]);
-    expect(await awaitingFirstStock(db, product.id)).toEqual([]);
+    expect(await neverStocked(db, product.id)).toEqual([]);
+  });
+
+  it("never stocked means no ledger movement at all: a size later sold out or adjusted to 0 is not, a deactivated one is not listed", async () => {
+    const product = await draft();
+    const rows = three();
+    await saveSizesAction({ productId: product.id, rows });
+    const listed = async () => (await neverStocked(db, product.id)).map((s) => s.sku);
+    expect(await listed()).toEqual([rows[2].sku]);
+    // Down to 0 by an adjustment: zero available, but stocked before.
+    await adjustStock(db, { sku: rows[1].sku, quantityDelta: -1, reason: "Counted out", actor: TEST_ACTOR });
+    expect((await getStockLevel(db, rows[1].sku)).available).toBe(0);
+    expect(await listed()).toEqual([rows[2].sku]);
+    const zero = (await getProductWithVariants(db, product.id)).variants.find((v) => v.sku === rows[2].sku)!;
+    expect(zero.status).toBe("active");
+    await deactivateVariant(db, zero.id);
+    expect(await listed()).toEqual([]);
   });
 
   it("Orders Staff can do neither", async () => {

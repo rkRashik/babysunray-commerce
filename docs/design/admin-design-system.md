@@ -60,15 +60,19 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one se
 - New product (`src/app/admin/products/new`): name, category and web address; everything else follows on the product's page.
 - Product workspace (`src/app/admin/products/_components/product-workspace.tsx`, `_lib/workspace.ts`): one frame for every section of a product, each a real route: Overview, Name and description, Photos, Sizes and stock, Fabric and care, Size chart, Review and publish. A sticky header holds the name, the status and the section's Save, Discard and "Unsaved changes". From 1200 px the sections are listed beside the work; below that the overview lists them and each section links back. Saving stays in the section.
 - Unsaved changes (`src/app/admin/_components/unsaved.tsx`): links, Back, the command palette and other forms on the page ask "Leave without saving?" in the page; closing the tab asks through the browser.
-- Sizes and stock (`sizes-editor.tsx`): saved sizes with their stock, and new rows with price and starting stock. An empty starting stock is asked for, never assumed; 0 is allowed and leaves the size awaiting its first stock. Pieces are confirmed before they are received. A saved SKU and a saved web address are shown, never edited; deactivating a size is irreversible and says so.
+- Sizes and stock (`sizes-editor.tsx`): saved sizes with their stock, and new rows with price and starting stock. An empty starting stock is asked for, never assumed; 0 is allowed: the size is valid, has no receipt and reads "0 on hand, never stocked". Pieces are confirmed before they are received. A saved SKU and a saved web address are shown, never edited; deactivating a size is irreversible and says so.
 - An outcome that is not known is shown as exactly that: the rows lock, balances and totals on the page read "not confirmed", and "Check what was saved" reads what the server committed. A retry reuses the same idempotency keys, also after a reload (kept in this browser tab's session storage).
-- Awaiting first stock (`/admin/awaiting-stock`): for those who may receive stock, every size on sale that has never had a stock movement.
+- Stock words, the same on every product screen: an **active** size can be sold once the product is published (a draft is never "on sale"); **on hand** is every piece in the room, **reserved** is held for orders, **available** is on hand less reserved (active sizes only); "Out of stock" is said of a published product only.
+- Never stocked (`/admin/never-stocked`): for those who may receive stock, every active size without any stock movement. The data holds no receipt of zero and no record of stock being expected, so a size kept at 0 on purpose and one waiting for its first delivery look the same; neither is called a pending task.
+- Photos (`photo-gallery.tsx`): a grid in customer order; each tile has its order buttons and Edit. Describing, making main, replacing and removing happen in one photo's panel, which asks before closing over something typed. One upload at a time. A moved tile keeps the focus.
+- Size chart (`size-chart-editor.tsx`): only the measurements in use have a column (an empty chart starts with those its category already uses); on a phone, one card per size. A measurement with values is never hidden, and removing it asks and says how many values go; Discard brings them back until Save.
+- Review and publish: reviewing and publishing are two steps, each with its own state and control; what is still needed is listed once, each with Fix; the rest of the checklist is folded.
 
 ## Rebuild status
 
 | Area | State |
 | --- | --- |
-| Shell and navigation, new product, every section of the product workspace, awaiting first stock | Rebuilt to Concept A (Gate 1) |
+| Shell and navigation, new product, every section of the product workspace, never stocked | Rebuilt to Concept A (Gate 1) |
 | Dashboard | Phase 1 layout in the new palette; not migrated (next gate, not started) |
 | Product list, every other Admin page | First Light components in the new palette, inside the new shell |
 
