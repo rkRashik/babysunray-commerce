@@ -72,7 +72,7 @@ it("rehearses the whole customer and Owner journey on one fictional product", as
   await publishNow(db, owner, product.id); // reviewed, then published under the test-only rule
 
   // Other test files may record orders today too: the report is compared with itself before and after.
-  const reportBefore = await getPeriodReport(db, parseDateRange(today, today));
+  const reportBefore = await getPeriodReport(db, owner, parseDateRange(today, today));
 
   // 4-5. A cart with quantity changes, priced from the database with the delivery charge (the Owner's preview quote;
   // a public, published-only quote does not exist yet).
@@ -142,12 +142,12 @@ it("rehearses the whole customer and Owner journey on one fictional product", as
     [product.id],
   );
   for (const row of ledger.rows) expect(Number(row.sum), row.sku).toBe(row.on_hand);
-  const report = await getPeriodReport(db, parseDateRange(today, today));
+  const report = await getPeriodReport(db, owner, parseDateRange(today, today));
   const delta = (pick: (r: typeof report) => { count: number; amountPaisa: number }) => ({ count: pick(report).count - pick(reportBefore).count, amountPaisa: pick(report).amountPaisa - pick(reportBefore).amountPaisa });
   expect(delta((r) => r.received.total)).toEqual({ count: 2, amountPaisa: (quote.totalPaisa as number) + second.order.totalPaisa });
-  expect(delta((r) => r.money.collected)).toEqual({ count: 1, amountPaisa: quote.totalPaisa });
-  expect(delta((r) => r.money.settled)).toEqual({ count: 1, amountPaisa: quote.totalPaisa });
-  expect(delta((r) => r.money.refunded)).toEqual({ count: 1, amountPaisa: 85_000 });
+  expect(delta((r) => r.finance!.money.collected)).toEqual({ count: 1, amountPaisa: quote.totalPaisa });
+  expect(delta((r) => r.finance!.money.settled)).toEqual({ count: 1, amountPaisa: quote.totalPaisa });
+  expect(delta((r) => r.finance!.money.refunded)).toEqual({ count: 1, amountPaisa: 85_000 });
   const readiness = await launchReadiness(db, owner);
   expect(readiness.sections.find((s) => s.id === "commerce")?.checks.find((c) => c.id === "integrity")?.status).toBe("ready");
   expect(readiness.gate.open).toBe(false);

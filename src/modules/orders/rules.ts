@@ -178,6 +178,11 @@ export const verificationOverdue = (s: Pick<OrderState, "orderStatus" | "verific
 export function allowedActions(s: OrderState, now: Date): Set<OrderAction> {
   const allowed = new Set<OrderAction>();
   const beforeDispatch = s.fulfilmentStatus === "unfulfilled" || s.fulfilmentStatus === "packed";
+  // Delivered and not fully paid (by the courier's collection or in advance): the order cannot be closed, and one closed before
+  // that rule still takes what really arrives. Nothing is collected by itself.
+  const deliveredUnpaid = s.fulfilmentStatus === "delivered" && (s.orderStatus === "confirmed" || s.orderStatus === "closed") && amountDue(s) > 0;
+  // The courier can only collect what the customer has not already paid in advance.
+  if (deliveredUnpaid || (s.orderStatus === "confirmed" && s.fulfilmentStatus === "dispatched" && amountDue(s) > 0)) allowed.add("record_collection");
   if (s.orderStatus === "pending_verification" || s.orderStatus === "verification_expired") {
     allowed.add("confirm").add("cancel");
     if (s.orderStatus === "pending_verification") allowed.add("customer_cancel");
@@ -194,8 +199,6 @@ export function allowedActions(s: OrderState, now: Date): Set<OrderAction> {
     if (s.fulfilmentStatus === "dispatched") allowed.add("deliver").add("mark_rto");
     if (s.fulfilmentStatus === "rto") allowed.add("receive_rto");
     if (s.fulfilmentStatus === "rto" || s.fulfilmentStatus === "rto_received") allowed.add("record_rto_charge");
-    // The courier can only collect what the customer has not already paid in advance.
-    if ((s.fulfilmentStatus === "dispatched" || s.fulfilmentStatus === "delivered") && s.codCollectedPaisa + s.advanceReceivedPaisa < s.totalPaisa) allowed.add("record_collection");
     const windowOpen = s.deliveredAt !== null && now.getTime() <= returnWindowEnd(s.deliveredAt).getTime();
     if (s.fulfilmentStatus === "delivered" && !s.openReturn && windowOpen) allowed.add("create_return");
     // A delivered order is closed only after its return window, so closing (or settling) never ends the
@@ -203,16 +206,16 @@ export function allowedActions(s: OrderState, now: Date): Set<OrderAction> {
     const closable = s.fulfilmentStatus === "rto_received" || (s.fulfilmentStatus === "delivered" && s.deliveredAt !== null && !windowOpen);
     // A parcel that came back holds the customer's advance money: it is not closed until the refund is recorded.
     const advanceHeld = s.fulfilmentStatus === "rto_received" && refundableAdvance(s) > 0;
-    if (closable && accounted(s) === s.codCollectedPaisa && !s.openReturn && !s.awaitingInspection && !advanceHeld) allowed.add("close");
+    if (closable && !deliveredUnpaid && accounted(s) === s.codCollectedPaisa && !s.openReturn && !s.awaitingInspection && !advanceHeld) allowed.add("close");
   }
   // Collected money still with the courier: neither settled to the Owner nor recorded as deducted.
   if (accounted(s) < s.codCollectedPaisa && s.orderStatus !== "cancelled") allowed.add("record_settlement").add("record_deduction");
   // Advance money is a fact once it reached the store's account, whatever the order's status (a late transfer after
-  // expiry or cancellation included), so it can be recorded until the order is closed. Recording it never confirms the
-  // order or reserves stock again.
-  if (s.paymentMethod !== "cod" && s.orderStatus !== "closed") {
-    if (s.codCollectedPaisa + s.advanceReceivedPaisa < s.totalPaisa) allowed.add("record_advance");
-    if (s.advanceReceivedPaisa > 0) allowed.add("reverse_advance");
+  // expiry or cancellation included), so it can be recorded until the order is closed (or after, if it was closed unpaid).
+  // Recording it never confirms the order or reserves stock again.
+  if (s.paymentMethod !== "cod" && (s.orderStatus !== "closed" || deliveredUnpaid)) {
+    if (amountDue(s) > 0) allowed.add("record_advance");
+    if (s.orderStatus !== "closed" && s.advanceReceivedPaisa > 0) allowed.add("reverse_advance");
   }
   // Money received for an order that will not be delivered (cancelled, or returned to the shop undelivered) must be paid
   // back by hand, never automatically.

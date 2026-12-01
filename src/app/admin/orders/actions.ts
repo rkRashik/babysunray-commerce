@@ -32,7 +32,7 @@ import {
 } from "@/modules/orders/operations";
 import { refundAdvanceOnce, rejectReferenceOnce, reverseAdvanceOnce, verifyAdvanceOnce } from "@/modules/orders/advance";
 import { METHOD_LABELS } from "@/modules/settings/payments";
-import { getOrderDetail } from "@/modules/orders/queries";
+import { readOrder } from "@/modules/orders/access";
 import { DELIVERY_ZONES, type DeliveryZone, MAX_ORDER_LINES, ORDER_PAYMENT_METHODS, verificationOverdue, ZONE_LABELS } from "@/modules/orders/rules";
 import { formError, type FormState, optional, taka, text, wholeNumber } from "../_lib/form";
 import { requireAdmin } from "../_lib/session";
@@ -178,20 +178,19 @@ export type QuickView = {
   subtotalPaisa: number;
   deliveryChargePaisa: number;
   totalPaisa: number;
-  codCollectedPaisa: number;
-  codSettledPaisa: number;
-  codDeductedPaisa: number;
+  amountDuePaisa: number;
+  /** Null for a role without finance:read. */
+  finance: { codCollectedPaisa: number; codSettledPaisa: number; codDeductedPaisa: number; advanceReceivedPaisa: number } | null;
   paymentMethod: string;
   paymentMethodLabel: string;
-  advanceReceivedPaisa: number;
   events: { event: string; at: string }[];
 };
 
-/** One order's summary for the list's quick-view drawer. The same data as the order page, to the same signed-in Owner, in this response only. */
+/** One order's summary for the list's quick-view drawer: what this role sees on the order page (access.ts), in this response only. */
 export async function orderQuickViewAction(orderId: string): Promise<QuickView | { error: string }> {
-  await requireAdmin("orders:read");
+  const principal = await requireAdmin("orders:read");
   try {
-    const o = await getOrderDetail(getDb(), orderId);
+    const o = await readOrder(getDb(), principal, orderId);
     return {
       id: o.id,
       number: o.number,
@@ -213,12 +212,10 @@ export async function orderQuickViewAction(orderId: string): Promise<QuickView |
       subtotalPaisa: o.subtotalPaisa,
       deliveryChargePaisa: o.deliveryChargePaisa,
       totalPaisa: o.totalPaisa,
-      codCollectedPaisa: o.codCollectedPaisa,
-      codSettledPaisa: o.codSettledPaisa,
-      codDeductedPaisa: o.codDeductedPaisa,
+      amountDuePaisa: o.amountDuePaisa,
+      finance: o.finance && { codCollectedPaisa: o.finance.codCollectedPaisa, codSettledPaisa: o.finance.codSettledPaisa, codDeductedPaisa: o.finance.codDeductedPaisa, advanceReceivedPaisa: o.finance.advanceReceivedPaisa },
       paymentMethod: o.paymentMethod,
       paymentMethodLabel: o.paymentMethod === "cod" ? "Cash on delivery" : METHOD_LABELS[o.paymentMethod].en,
-      advanceReceivedPaisa: o.advanceReceivedPaisa,
       events: o.events.slice(-5).map((e) => ({ event: e.event, at: e.createdAt.toISOString() })),
     };
   } catch (error) {

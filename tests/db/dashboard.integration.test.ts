@@ -75,12 +75,12 @@ describe("what each role is given", () => {
     const s = await sku(2);
     await submit(s.sku);
     const parts = await Promise.all(ROLES.map(async (role) => [role, await read(who[role])] as const));
-    expect(Object.fromEntries(parts.map(([role, d]) => [role, [d.work !== null, d.money !== null, d.stock !== null]]))).toEqual({
-      owner: [true, true, true],
-      manager: [true, true, true],
-      orders: [true, false, true],
-      catalogue: [false, false, true],
-      inventory: [false, false, true],
+    expect(Object.fromEntries(parts.map(([role, d]) => [role, [d.work !== null, d.activity !== null, d.money !== null, d.stock !== null]]))).toEqual({
+      owner: [true, true, true, true],
+      manager: [true, true, false, true],
+      orders: [true, false, false, true],
+      catalogue: [false, false, false, true],
+      inventory: [false, false, false, true],
     });
     // Not read, not only hidden: no money, order or customer word anywhere in what a role without them receives.
     for (const role of ["catalogue", "inventory"] as const) {
@@ -89,21 +89,24 @@ describe("what each role is given", () => {
     }
     const ordersText = JSON.stringify(parts.find(([r]) => r === "orders")![1]);
     // As a field, whatever its ending; an order's own payment status ("settled") is order work, not a money figure.
-    for (const word of ["outstanding", "settled", "advance", "collected", "received"]) expect(ordersText, word).not.toMatch(new RegExp(`"[a-zA-Z]*${word}[a-zA-Z]*":`, "i"));
+    const managerText = JSON.stringify(parts.find(([r]) => r === "manager")![1]);
+    for (const text of [ordersText, managerText])
+      for (const word of ["outstanding", "settled", "advance", "collected", "received", "refunds", "paymentStatus"]) expect(text, word).not.toMatch(new RegExp(`"[a-zA-Z]*${word}[a-zA-Z]*":`, "i"));
+    for (const q of ["unsettled", "refund_due", "closed_unpaid", "payment_to_verify"]) expect(managerText, q).not.toContain(q);
     for (const [role, d] of parts) for (const private_ of [CUSTOMER.customerName, CUSTOMER.customerPhone, CUSTOMER.deliveryAddress]) expect(JSON.stringify(d), role).not.toContain(private_);
   });
 
   it("a part its page does not show is not read either, and leaving it out never adds one", async () => {
     expect((await readDashboard(db, who.orders, { days: 7, low: 3, parts: { stock: false } })).stock).toBeNull();
     const asked = await readDashboard(db, who.catalogue, { days: 7, low: 3, parts: { stock: true } });
-    expect([asked.work, asked.money, asked.stock !== null]).toEqual([null, null, true]);
+    expect([asked.work, asked.activity, asked.money, asked.stock !== null]).toEqual([null, null, null, true]);
   });
 
   it("money queues and return decisions are for those who may handle them", () => {
-    const money: OrderQueue[] = ["payment_to_verify", "refund_due", "awaiting_collection", "unsettled"];
+    const money: OrderQueue[] = ["payment_to_verify", "refund_due", "awaiting_collection", "unsettled", "closed_unpaid"];
     const seen = (role: (typeof ROLES)[number]) => money.filter((q) => visibleQueues(who[role]).includes(q));
     expect(seen("owner")).toEqual(money);
-    expect(seen("manager")).toEqual(["awaiting_collection", "unsettled"]);
+    expect(seen("manager")).toEqual(["awaiting_collection"]);
     expect(seen("orders")).toEqual([]);
     expect(visibleQueues(who.orders)).toContain("cancellation_requests");
     expect(visibleQueues(who.catalogue)).toEqual([]);
@@ -147,7 +150,8 @@ describe("work queues", () => {
 
 describe("money", () => {
   it("COD collected by a courier is not received; settled is; a deduction is neither, and what is left is held", async () => {
-    const before = (await read(owner)).money!;
+    const first = await read(owner);
+    const before = first.money!;
     const order = await submit((await sku(1)).sku);
     for (const op of [confirmOrderOnce, packOrderOnce]) await step(op, order.id);
     const packed = (await read(owner)).money!;
@@ -171,8 +175,9 @@ describe("money", () => {
     expect(settled.period.settled.amountPaisa - before.period.settled.amountPaisa).toBe(TOTAL - 5_001);
     expect(settled.outstanding.heldByCourier.amountPaisa - before.outstanding.heldByCourier.amountPaisa).toBe(1);
     expect(settled.outstanding.reconciled).toBe(true);
-    expect(settled.period.orders.count - before.period.orders.count).toBe(1);
-    expect(settled.period.orders.amountPaisa - before.period.orders.amountPaisa).toBe(TOTAL);
+    const { activity } = await read(owner);
+    expect(activity!.period.orders.count - first.activity!.period.orders.count).toBe(1);
+    expect(activity!.period.orders.amountPaisa - first.activity!.period.orders.amountPaisa).toBe(TOTAL);
   });
 
   it("an advance counts once verified, stops counting when the verification is undone, and shows on its day as both", async () => {
@@ -220,26 +225,29 @@ describe("money", () => {
     // 9 July 2032 23:59:59.999 and 10 July 2032 00:00 in Dhaka (test database only).
     await pool.query("update orders set created_at = '2032-07-09T17:59:59.999Z' where id = $1", [last.id]);
     await pool.query("update orders set created_at = '2032-07-09T18:00:00.000Z' where id = $1", [first.id]);
-    const ninth = (await read(owner, 1, { today: "2032-07-09" })).money!;
-    const tenth = (await read(owner, 1, { today: "2032-07-10" })).money!;
+    const ninth = (await read(owner, 1, { today: "2032-07-09" })).activity!;
+    const tenth = (await read(owner, 1, { today: "2032-07-10" })).activity!;
     expect([ninth.period.orders.count, tenth.period.orders.count]).toEqual([1, 1]);
     expect(tenth.previous.orders.count).toBe(1);
-    const week = (await read(owner, 7, { today: "2032-07-10" })).money!;
+    const week = (await read(owner, 7, { today: "2032-07-10" })).activity!;
     expect(week.period.range).toEqual({ from: "2032-07-04", to: "2032-07-10" });
     expect(week.previous.range).toEqual({ from: "2032-06-27", to: "2032-07-03" });
     expect(week.daily.map((d) => d.ordersPlaced)).toEqual([0, 0, 0, 0, 0, 1, 1]);
-    const month = (await read(owner, 30, { today: "2032-08-08" })).money!;
+    const month = (await read(owner, 30, { today: "2032-08-08" })).activity!;
     expect([month.period.range.from, month.period.orders.count, month.daily.length]).toEqual(["2032-07-10", 1, 30]);
     // One day: figures for the day, a week of days to draw.
     expect(tenth.daily).toHaveLength(7);
   });
 
   it("a period with nothing is zeros, every day present", async () => {
-    const { money } = await read(owner, 7, { today: "2019-03-07" });
-    expect(money!.period).toMatchObject({ orders: { count: 0, amountPaisa: 0 }, receivedPaisa: 0, refundsPaisa: 0, awaitingVerification: 0, cancelled: 0 });
+    const { money, activity } = await read(owner, 7, { today: "2019-03-07" });
+    expect(activity!.period).toMatchObject({ orders: { count: 0, amountPaisa: 0 }, awaitingVerification: 0, cancelled: 0 });
+    expect(money!.period).toMatchObject({ receivedPaisa: 0, refundsPaisa: 0 });
     expect(money!.previous.receivedPaisa).toBe(0);
     expect(money!.daily).toHaveLength(7);
-    expect(money!.daily.every((d) => d.ordersPlaced === 0 && d.receivedPaisa === 0 && d.refundsPaisa === 0)).toBe(true);
+    expect(money!.daily.every((d) => d.receivedPaisa === 0 && d.refundsPaisa === 0)).toBe(true);
+    expect(activity!.daily.map((d) => d.date)).toEqual(money!.daily.map((d) => d.date));
+    expect(activity!.daily.every((d) => d.ordersPlaced === 0)).toBe(true);
   });
 
   it("is one snapshot: totals, days, queues and outstanding agree while orders keep arriving", async () => {
@@ -251,9 +259,10 @@ describe("money", () => {
     try {
       for (let i = 0; i < 8; i += 1) {
         const d = await read(owner, 1);
-        const placed = d.money!.daily.find((x) => x.date === today)!;
-        expect([placed.ordersPlaced, placed.orderValuePaisa, placed.receivedPaisa]).toEqual([d.money!.period.orders.count, d.money!.period.orders.amountPaisa, d.money!.period.receivedPaisa]);
-        expect(d.work!.queues.pending!.count + d.work!.queues.overdue!.count).toBeGreaterThanOrEqual(d.money!.period.awaitingVerification);
+        const placed = d.activity!.daily.find((x) => x.date === today)!;
+        const money = d.money!.daily.find((x) => x.date === today)!;
+        expect([placed.ordersPlaced, placed.orderValuePaisa, money.receivedPaisa]).toEqual([d.activity!.period.orders.count, d.activity!.period.orders.amountPaisa, d.money!.period.receivedPaisa]);
+        expect(d.work!.queues.pending!.count + d.work!.queues.overdue!.count).toBeGreaterThanOrEqual(d.activity!.period.awaitingVerification);
       }
     } finally {
       stop = true;

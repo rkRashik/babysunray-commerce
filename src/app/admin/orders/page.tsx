@@ -7,8 +7,8 @@ import { getDb } from "@/db/client";
 import { roleHasPermission } from "@/modules/auth/permissions";
 import { readAuthSettings } from "@/modules/auth/settings";
 import { DomainError } from "@/modules/domain-error";
-import type { Order } from "@/modules/orders/internal";
-import { classifyOrderSearch, isOrderQueue, listOrders, type OrderQueue, orderQueueCounts } from "@/modules/orders/queries";
+import { type OrderRow, queuePermission, readOrders, readQueueCounts, visibleQueues } from "@/modules/orders/access";
+import { classifyOrderSearch, isOrderQueue, type OrderQueue } from "@/modules/orders/queries";
 import { formatOrderNumber, type OrderStatus, verificationOverdue } from "@/modules/orders/rules";
 import { ActionForm } from "../_components/action-form";
 import { ScrollArea } from "../_components/scroll-area";
@@ -43,6 +43,8 @@ const CHIPS: { label: string; queue?: OrderQueue; attention?: true }[] = [
   { label: "In transit", queue: "in_transit" },
   { label: "COD to collect", queue: "awaiting_collection" },
   { label: "Not settled", queue: "unsettled" },
+  // An exception, so a chip only while there is one (or its list is open).
+  { label: "Closed, not collected", queue: "closed_unpaid" },
   { label: "Returning (RTO)", queue: "returning" },
   { label: "Refunds due", queue: "refund_due" },
 ];
@@ -56,6 +58,7 @@ const QUEUE_TITLES: Record<OrderQueue, string> = {
   returning: "Returning to sender (RTO)",
   awaiting_collection: "COD not fully collected",
   unsettled: "Collected, not fully settled to you",
+  closed_unpaid: "Closed with money still to collect: open each order and record what really arrived",
   payment_to_verify: "Advance payment references to verify",
   refund_due: "Cancelled with advance money to refund",
 };
@@ -77,7 +80,7 @@ const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "num
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit" });
 const phoneText = (phone: string) => `${phone.slice(0, 5)} ${phone.slice(5)}`;
 
-type Row = Order & { openRequest: boolean };
+type Row = OrderRow;
 const isBulk = (step: Step) => step.kind === "action" && (step.action === "pack" || step.action === "dispatch");
 type Step =
   | { kind: "action"; action: "confirm" | "pack" | "dispatch" | "deliver"; label: string; confirm?: string }
@@ -96,7 +99,7 @@ function nextStep(o: Row, now: Date): Step {
   }
   if (o.openRequest) return { kind: "link", label: "Review request" };
   if (o.orderStatus === "confirmed" && o.fulfilmentStatus === "unfulfilled") return { kind: "action", action: "pack", label: "Mark packed" };
-  if (o.orderStatus === "confirmed" && o.fulfilmentStatus === "packed" && o.paymentMethod !== "cod" && o.codCollectedPaisa + o.advanceReceivedPaisa < o.totalPaisa)
+  if (o.orderStatus === "confirmed" && o.fulfilmentStatus === "packed" && o.paymentMethod !== "cod" && o.amountDuePaisa > 0)
     return { kind: "link", label: "Verify payment" };
   if (o.orderStatus === "confirmed" && o.fulfilmentStatus === "packed")
     return { kind: "action", action: "dispatch", label: "Dispatch", confirm: "Dispatch this order? Its stock is deducted and it can no longer be cancelled." };
@@ -124,7 +127,7 @@ function PaymentCell({ order, hideEmpty = false, labelled = false }: { order: Ro
   if (order.paymentMethod !== "cod") {
     const name = METHOD_LABELS[order.paymentMethod].en;
     if (order.orderStatus === "cancelled") {
-      return order.advanceReceivedPaisa > order.advanceRefundedPaisa
+      return order.advanceRefundDue
         ? prefixed(
             <span className="of-pill" data-tone="bad">
               Refund due
@@ -132,18 +135,16 @@ function PaymentCell({ order, hideEmpty = false, labelled = false }: { order: Ro
           )
         : none;
     }
-    const paid = order.advanceReceivedPaisa >= order.totalPaisa;
     return prefixed(
-      <span className="of-pill" data-tone={paid ? "ok" : "wait"} data-testid="advance-pill">
-        {paid ? `${name} verified` : order.advanceReceivedPaisa > 0 ? `${name} part paid` : `${name} not verified`}
+      <span className="of-pill" data-tone={order.advance === "full" ? "ok" : "wait"} data-testid="advance-pill">
+        {order.advance === "full" ? `${name} verified` : order.advance === "part" ? `${name} part paid` : `${name} not verified`}
       </span>,
     );
   }
   if (order.orderStatus === "cancelled") return none;
-  const dispatched = order.fulfilmentStatus === "dispatched" || order.fulfilmentStatus === "delivered";
   const prefix = labelled ? <span className="sr-only">Payment: </span> : null;
   if (order.paymentStatus === "unpaid") {
-    return dispatched ? (
+    return order.toCollectPaisa > 0 ? (
       <>
         {prefix}
         <span className="of-pill" data-tone="wait">
@@ -192,6 +193,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const status = STATUSES.find((s) => s === query.status);
   const attention = query.attention === "true";
   const queue = isOrderQueue(query.queue) ? query.queue : undefined;
+  // A queue about money is refused like any page this role may not open, not only left without a chip.
+  if (queue) await requireAdmin(queuePermission(queue));
   const number = typeof query.number === "string" ? query.number.trim() : "";
   const cursor = typeof query.cursor === "string" ? query.cursor : undefined;
   const after = cursor ? (productCursorCodec.decode(cursor) ?? undefined) : undefined;
@@ -201,8 +204,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const db = getDb();
   let error: string | undefined;
   let hint: string | undefined;
-  let page: Awaited<ReturnType<typeof listOrders>> = { items: [], hasMore: false };
-  const counting = orderQueueCounts(db);
+  let page: Awaited<ReturnType<typeof readOrders>> = { items: [], hasMore: false };
+  const counting = readQueueCounts(db, principal);
   if (query.search === "1" && !term) {
     error = "That search has expired. Search again.";
   } else if (term && !search && /^[0-9+\s-]{1,15}$/.test(term) && term.replace(/\D/g, "").length < 11) {
@@ -213,7 +216,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     error = "Search with an order number (ORD-000042 or 42), a mobile number (01XXXXXXXXX) or at least two letters of the customer's name.";
   } else {
     try {
-      page = await listOrders(db, { limit: PAGE_SIZE, status, attention, queue, number: number || undefined, search: search ?? undefined, after });
+      page = await readOrders(db, principal, { limit: PAGE_SIZE, status, attention, queue, number: number || undefined, search: search ?? undefined, after });
     } catch (e) {
       if (!(e instanceof DomainError)) throw e;
       error = "Enter an order number such as ORD-000042 or 42.";
@@ -226,9 +229,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const returnTo = href({ ...filters, cursor });
   const filtered = Boolean(status || attention || queue || number || term);
   const searchLabel = number ? formatOrderNumber(Number(number.replace(/\D/g, "")) || 0) : term;
-  const rows = page.items.map((o) => ({ o, step: nextStep(o, now), key: randomUUID() }));
+  const rows = page.items.map(({ order: o }) => ({ o, step: nextStep(o, now), key: randomUUID() }));
   const bulkable = canWrite && rows.some((r) => isBulk(r.step));
-  const countOf = (c: (typeof CHIPS)[number]) => (c.attention ? counts.attention : c.queue ? counts.queues[c.queue] : null);
+  const countOf = (c: (typeof CHIPS)[number]) => (c.attention ? counts.attention : c.queue ? (counts.queues[c.queue] ?? null) : null);
+  const visible = visibleQueues(principal);
+  const chips = CHIPS.filter((c) => !c.queue || (visible.includes(c.queue) && (c.queue !== "closed_unpaid" || queue === c.queue || counts.queues.closed_unpaid)));
 
   return (
     <AdminShell
@@ -260,7 +265,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           {/* A swipeable row on a phone; on a desktop every queue is in view (the chips wrap rather than slide out of sight). */}
           <nav aria-label="Order queues" className="px-4 pb-1 lg:px-0">
             <ul className="flex gap-2 lg:flex-wrap">
-              {CHIPS.map((c) => {
+              {chips.map((c) => {
                 const active = c.attention ? attention && !queue : c.queue ? queue === c.queue : !attention && !queue;
                 const n = countOf(c);
                 return (

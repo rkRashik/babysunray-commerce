@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { DomainError } from "@/modules/domain-error";
-import { getOrderDetail } from "@/modules/orders/queries";
+import { readOrder } from "@/modules/orders/access";
 import { formatOrderNumber, ZONE_LABELS } from "@/modules/orders/rules";
 import { formatTime } from "../../../_components/shell";
 import { requireAdmin } from "../../../_lib/session";
@@ -14,14 +14,15 @@ export const metadata = { title: "Order · Admin", robots: { index: false, follo
 // phone and address, because the parcel needs them; it never shows the tracking link, ids of other records
 // or internal notes about money.
 export default async function OrderPrintPage({ params }: { params: Promise<{ orderId: string }> }) {
-  await requireAdmin("orders:read");
+  const principal = await requireAdmin("orders:read");
   const { orderId } = await params;
-  const order = await getOrderDetail(getDb(), orderId).catch((error: unknown) => {
+  const order = await readOrder(getDb(), principal, orderId).catch((error: unknown) => {
     if (error instanceof DomainError && (error.code === "ORDER_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
     throw error;
   });
   // The courier collects only what is still due: the total less COD already collected and advance money verified.
-  const toCollect = order.totalPaisa - order.codCollectedPaisa - order.advanceReceivedPaisa;
+  const toCollect = order.amountDuePaisa;
+  const paid = order.totalPaisa - toCollect;
   return (
     <PrintPage
       title={`Order ${formatOrderNumber(order.number)}`}
@@ -83,13 +84,13 @@ export default async function OrderPrintPage({ params }: { params: Promise<{ ord
             </td>
             <td className="text-right font-semibold tabular-nums">{bdt(order.totalPaisa)}</td>
           </tr>
-          {order.advanceReceivedPaisa > 0 ? (
+          {paid > 0 ? (
             <tr>
-              <td colSpan={5}>Paid in advance (verified)</td>
-              <td className="text-right tabular-nums">{bdt(order.advanceReceivedPaisa)}</td>
+              <td colSpan={5}>{order.paymentMethod === "cod" ? "Already paid" : "Already paid (verified)"}</td>
+              <td className="text-right tabular-nums">{bdt(paid)}</td>
             </tr>
           ) : null}
-          {order.codCollectedPaisa > 0 || order.paymentMethod !== "cod" ? (
+          {paid > 0 || order.paymentMethod !== "cod" ? (
             <tr>
               <td colSpan={5} className="font-semibold">
                 Cash to collect on delivery

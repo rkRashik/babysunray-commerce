@@ -16,6 +16,10 @@ test.afterAll(async () => {
   await sql("update products set status = 'draft' where name_en in ('Cloud Bodysuit', 'Rose Print Set')");
 });
 test.beforeEach(clearSignInLimits);
+// Contexts a test opened itself (staff, guests) are closed even when it fails, with their pages and connections.
+test.afterEach(async ({ browser, context }) => {
+  for (const other of browser.contexts()) if (other !== context) await other.close();
+});
 
 async function sql<T>(text: string, params: unknown[] = []): Promise<T[]> {
   const db = await testDatabase();
@@ -63,7 +67,7 @@ test("the Owner's figures are the database's, for today, 7 and 30 days; received
   const [x] = await sql<Record<string, string>>(
     `select coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('unfulfilled', 'packed')), 0) expected,
             coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status = 'dispatched'), 0) transit,
-            coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status = 'delivered'), 0) collect,
+            coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status in ('confirmed', 'closed') and fulfilment_status = 'delivered'), 0) collect,
             coalesce(sum(cod_collected_paisa - cod_settled_paisa - cod_deducted_paisa), 0) held,
             coalesce(sum(advance_received_paisa - advance_refunded_paisa) filter (where order_status = 'cancelled' or fulfilment_status = 'rto_received'), 0) owed from orders`,
   );
@@ -87,19 +91,22 @@ test("the COD list: every row adds up, the rows are the totals, and a fully prep
   for (const { order, fulfilment, amounts } of read) {
     const [total, advance, collected, settledByCourier, kept, toCollect, held] = amounts;
     expect(held, order).toBe(collected - settledByCourier - kept);
-    if (fulfilment === "Dispatched" || fulfilment === "Delivered") expect(toCollect, order).toBe(total - advance - collected);
+    if (fulfilment === "Dispatched" || fulfilment.startsWith("Delivered")) expect(toCollect, order).toBe(total - advance - collected);
     else expect(toCollect, order).toBe(0);
     expect(toCollect + held, order).toBeGreaterThan(0);
   }
   const [x] = await sql<Record<string, string>>(
-    `select coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered')), 0) collect,
-            count(*) filter (where (order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered') and cod_collected_paisa + advance_received_paisa < total_paisa) or cod_settled_paisa + cod_deducted_paisa < cod_collected_paisa) n from orders`,
+    `select coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status in ('confirmed', 'closed') and fulfilment_status in ('dispatched', 'delivered')), 0) collect,
+            count(*) filter (where (order_status in ('confirmed', 'closed') and fulfilment_status in ('dispatched', 'delivered') and cod_collected_paisa + advance_received_paisa < total_paisa) or cod_settled_paisa + cod_deducted_paisa < cod_collected_paisa) n from orders`,
   );
   expect(read.length).toBe(Number(x.n));
   expect(read.reduce((n, r) => n + r.amounts[5], 0)).toBe(Number(x.collect));
   const prepaid = await sql<{ number: string }>("select number from orders where order_status = 'confirmed' and fulfilment_status = 'delivered' and advance_received_paisa = total_paisa");
   expect(prepaid.length).toBeGreaterThan(0);
   for (const { number } of prepaid) expect(read.map((r) => r.order)).not.toContain(`ORD-${String(number).padStart(6, "0")}`);
+  // An order closed with nothing collected is still there, and says it is closed.
+  expect(read.filter((r) => r.fulfilment === "Delivered, closed").map((r) => r.amounts[5] > 0)).toEqual([true]);
+  await expect(page.getByTestId("outstanding")).toContainText("of these, already closed");
   // One verification undone after delivery: the row says what was still paid in advance and collects only the rest.
   expect(read.filter((r) => r.amounts[1] > 0).map((r) => r.amounts[5])).toContain(45_000);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -113,6 +120,37 @@ test("the COD list: every row adds up, the rows are the totals, and a fully prep
   await expect(records).toContainText("Advance verified as received (bkash)");
   await expect(records).toContainText("Advance verification undone (bkash)");
   await expect(records).not.toContainText(/refunded/i);
+});
+
+test("an order closed with money still to collect: the Owner is told, opens it, records what arrived, and it is resolved", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/dashboard");
+  await settled(page);
+  const alert = page.locator('[data-queue="closed_unpaid"]');
+  await expect(alert).toContainText("closed order with money still to collect");
+  await alert.getByRole("link").click();
+  await expect(page).toHaveURL(/queue=closed_unpaid/);
+  const [{ id, total }] = await sql<{ id: string; total: string }>("select id, total_paisa as total from orders where order_status = 'closed' and fulfilment_status = 'delivered' and cod_collected_paisa = 0 and advance_received_paisa = 0");
+  await page.goto(`/admin/orders/${id}`);
+  await expect(page.getByTestId("closed-unpaid")).toContainText(`Closed with ${taka(Number(total))} still to collect`);
+  const before = await sql("select (select count(*) from payment_entries) n, (select string_agg(order_status, ',') from orders) s");
+  await page.reload();
+  expect(await sql("select (select count(*) from payment_entries) n, (select string_agg(order_status, ',') from orders) s"), "looking changes nothing").toEqual(before);
+  const record = async (kind: string) => {
+    const open = page.getByRole("button", { name: "Record amount" });
+    if (!(await open.isVisible())) await page.getByText("Record a payment", { exact: true }).click();
+    await page.getByRole("radio", { name: kind }).check();
+    await page.getByLabel("Amount (BDT)").fill(String(Number(total) / 100));
+    await open.click();
+    await expect(page.getByRole("list", { name: "Payment records" })).toContainText(kind === "Courier collected" ? "Courier collected" : "Settled");
+  };
+  await record("Courier collected");
+  await expect(page.getByTestId("closed-unpaid")).toHaveCount(0);
+  await record("Settled to me");
+  expect(await sql("select order_status, payment_status, cod_collected_paisa = total_paisa c, cod_settled_paisa = total_paisa s from orders where id = $1", [id])).toEqual([{ order_status: "closed", payment_status: "settled", c: true, s: true }]);
+  await page.goto("/admin/dashboard");
+  await settled(page);
+  await expect(page.locator('[data-queue="closed_unpaid"]')).toHaveCount(0);
 });
 
 test("the chart: two measures, a table with every figure, a tooltip from the keyboard", async ({ page }) => {
@@ -217,9 +255,13 @@ test("every role lands on its own dashboard and is given nothing it may not see"
 
   const manager = await staffPage(browser, "manager");
   await settled(manager);
-  expect(await heads(manager)).toEqual(expect.arrayContaining(["Orders to move", "Recent orders", "Needs attention", "Business, last 7 days", "Expected, not received", "Stock", "Catalogue"]));
+  expect(await heads(manager)).toEqual(expect.arrayContaining(["Orders to move", "Recent orders", "Needs attention", "Business, last 7 days", "Stock", "Catalogue"]));
+  await expect(manager.getByRole("heading", { name: "Expected, not received" })).toHaveCount(0);
+  await expect(manager.getByTestId("metric-orders")).toBeVisible();
+  await expect(manager.getByTestId("chart-orders")).toBeVisible();
+  await expect(manager.getByRole("region", { name: "Business, last 7 days" })).not.toContainText(/Money received|[Ss]ettled|[Rr]efund|[Cc]ollected|[Vv]erified/);
   // Reporting, not money work: no payment checks, refunds or return decisions, and no Owner-only pages.
-  for (const key of ["payment_to_verify", "refund_due", "toRefund", "toDecide", "setup", "zones"]) await expect(manager.locator(`[data-queue="${key}"]`), key).toHaveCount(0);
+  for (const key of ["payment_to_verify", "refund_due", "unsettled", "closed_unpaid", "toRefund", "toDecide", "setup", "zones"]) await expect(manager.locator(`[data-queue="${key}"]`), key).toHaveCount(0);
 
   const orders = await staffPage(browser, "orders");
   await settled(orders);
@@ -248,22 +290,60 @@ test("every role lands on its own dashboard and is given nothing it may not see"
   await expect(inventory.getByRole("link", { name: /^Receive stock:/ }).first()).toBeVisible();
 
   // Not only hidden: the page sent to these roles holds no money figure, and the money pages refuse them.
-  for (const [role, page] of [["orders", orders], ["catalogue", catalogue], ["inventory", inventory]] as const) {
+  for (const [role, page] of [["manager", manager], ["orders", orders], ["catalogue", catalogue], ["inventory", inventory]] as const) {
     const html = await (await page.request.get(`${baseURL}/admin/dashboard?range=30d`)).text();
-    for (const word of ["metric-received", "money-outstanding", "Verified advance", "settledPaisa", "advanceReceived"]) expect(html, `${role}: ${word}`).not.toContain(word);
+    for (const word of ["metric-received", "money-outstanding", "Verified advance", "settledPaisa", "advanceReceived", "refund-due", "expected-total"]) expect(html, `${role}: ${word}`).not.toContain(word);
     // An order number (a test SKU may hold the letters ORD).
-    if (role !== "orders") expect(html, role).not.toMatch(/ORD-\d{6}/);
-    for (const path of ["/admin/reports", "/admin/exports", "/admin/print/cod"]) expect((await page.goto(path))!.status(), `${role} ${path}`).toBeGreaterThanOrEqual(400);
+    if (role === "catalogue" || role === "inventory") expect(html, role).not.toMatch(/ORD-\d{6}/);
+    const queues = ["unsettled", "refund_due", "closed_unpaid", "payment_to_verify"].map((q) => `/admin/orders?queue=${q}`);
+    for (const path of [...(role === "manager" ? ["/admin/reports?tab=cod"] : ["/admin/reports"]), "/admin/exports", "/admin/print/cod", "/admin/settings/payments", ...queues]) expect((await page.goto(path))!.status(), `${role} ${path}`).toBeGreaterThanOrEqual(400);
   }
-  // As the founder decided on 22 Nov 2026 (P2): the Store Manager reads aggregate reports; no staff role exports, from a link or a direct request.
-  for (const path of ["/admin/reports?tab=cod", "/admin/print/cod"]) expect((await manager.goto(path))!.status(), path).toBe(200);
-  expect((await manager.goto("/admin/exports"))!.status()).toBeGreaterThanOrEqual(400);
+  // ADR-0014: the Store Manager keeps the operational reports; no staff role exports, from a link or a direct request.
+  for (const [path, words] of [["/admin/reports", "Orders placed"], ["/admin/reports?tab=inventory", "Stock movements"]] as const) {
+    const response = (await manager.goto(path))!;
+    expect(response.status(), path).toBe(200);
+    await expect(manager.getByRole("main")).toContainText(words);
+    await expect(manager.getByRole("main")).not.toContainText(/settled|refunded|advance pay|RTO charge|return shipping|reconciliation|payment status/i);
+  }
+  await expect(manager.getByRole("navigation", { name: "Report sections" }).getByRole("link")).toHaveCount(2);
+
+  // The order list and one order: what is due, and none of the money behind it, in the page or in what is sent.
+  const [one] = await sql<{ id: string; number: string }>("select id, number from orders where fulfilment_status = 'delivered' and cod_settled_paisa > 0 and cod_deducted_paisa > 0 order by number limit 1");
+  const [undone] = await sql<{ id: string; reference: string }>("select o.id, e.reference from orders o join payment_entries e on e.order_id = o.id where e.kind = 'advance_reversed' and o.fulfilment_status = 'delivered'");
+  for (const [role, page] of [["manager", manager], ["orders", orders]] as const) {
+    await page.goto("/admin/orders");
+    for (const chip of ["Payments to verify", "Not settled", "Refunds due", "Closed, not collected"]) await expect(page.getByRole("navigation", { name: "Order queues" }).getByRole("link", { name: chip }), `${role} ${chip}`).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Order queues" }).getByRole("link", { name: "COD to collect" })).toBeVisible();
+    for (const id of [one.id, undone.id]) {
+      const response = (await page.goto(`/admin/orders/${id}`))!;
+      const html = await response.text();
+      for (const word of ["Settled to you", "Kept by courier", "Payment records", "codSettledPaisa", "advanceReceivedPaisa", "rtoChargePaisa", "Verified as received", "COD settled to you", "Advance payment verified", undone.reference]) expect(html, `${role}: ${word}`).not.toContain(word);
+      await expect(page.getByTestId("to-collect")).toBeVisible();
+    }
+    await expect(page.getByTestId("to-collect")).toContainText("450");
+    await page.goto(`/admin/orders?number=${one.number}`);
+    // The quick view's answer as it is sent, read while it passes (the browser does not keep a streamed body).
+    let answer = "";
+    await page.route("**/admin/orders**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      answer += await response.text();
+      await route.fulfill({ response });
+    });
+    await page.locator(`[data-quickview="${one.id}"]:visible`).click();
+    await expect(page.getByRole("dialog", { name: "Order quick view" })).toContainText("Still due");
+    expect(answer, role).toContain("amountDuePaisa");
+    expect(answer, role).not.toMatch(/codSettledPaisa|codDeductedPaisa|codCollectedPaisa|advanceReceivedPaisa/);
+    await page.unrouteAll({ behavior: "wait" });
+    expect((await page.goto(`/admin/print/orders/${one.id}`))!.status()).toBe(200);
+  }
+  for (const [role, page] of [["catalogue", catalogue], ["inventory", inventory]] as const)
+    for (const path of ["/admin/orders", `/admin/orders/${one.id}`, `/admin/print/orders/${one.id}`]) expect((await page.goto(path))!.status(), `${role} ${path}`).toBeGreaterThanOrEqual(400);
   for (const [role, page] of [["manager", manager], ["orders", orders], ["catalogue", catalogue], ["inventory", inventory]] as const)
     for (const dataset of ["orders", "payments"]) {
       const response = await page.request.post(`${baseURL}/admin/exports/download`, { form: { dataset, format: "csv" }, headers: { origin: baseURL as string }, maxRedirects: 0 });
       expect(response.status(), `${role} ${dataset}`).toBe(403);
     }
-  for (const page of [manager, orders, catalogue, inventory]) await page.context().close();
 });
 
 test("every role at 1440, 1280, 768 and 390 px: nothing off the side, 44-pixel controls on a phone, no accessibility violation", async ({ browser, page: owner }) => {

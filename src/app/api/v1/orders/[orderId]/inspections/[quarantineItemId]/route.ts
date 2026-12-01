@@ -1,5 +1,7 @@
 import { apiPost, methodNotAllowed, parsePath } from "@/api/v1/http";
 import { inspectionRequest, quarantinePath, toOrderDto } from "@/api/v1/order-schemas";
+import { assertPermission } from "@/modules/auth/principal";
+import { orderView } from "@/modules/orders/access";
 import { inspectQuarantineOnce } from "@/modules/orders/operations";
 
 export const runtime = "nodejs";
@@ -10,6 +12,8 @@ export const POST = apiPost<{ orderId: string; quarantineItemId: string }, typeo
   "stock:receive",
   { body: inspectionRequest, status: 200 },
   async ({ params, body, idempotencyKey, db, principal }) => {
+    // The answer is the order, customer included: not for a role that only handles stock.
+    assertPermission(principal, "orders:read");
     const { orderId, quarantineItemId } = parsePath(params, quarantinePath);
     const { value, replayed } = await inspectQuarantineOnce(db, principal, idempotencyKey, {
       orderId,
@@ -18,7 +22,7 @@ export const POST = apiPost<{ orderId: string; quarantineItemId: string }, typeo
       outcome: body.outcome,
       note: body.note ?? null,
     });
-    return { value: toOrderDto(value), replayed };
+    return { value: toOrderDto(orderView(principal, value)), replayed };
   },
 );
 

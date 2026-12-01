@@ -107,6 +107,9 @@ export async function seedCommerce(skus: string[]): Promise<void> {
     await insertOrder(db, owner, { daysAgo: 2, sku: sku(5), status: "confirmed", fulfilment: "packed", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 2 }] });
     await insertOrder(db, owner, { daysAgo: 4, sku: sku(1), status: "pending_verification", overdue: true, method: "bkash", money: () => [{ kind: "advance_received", amount: 45_000, daysAgo: 4 }, { kind: "advance_reversed", amount: 45_000, daysAgo: 3 }] });
     await insertOrder(db, owner, { daysAgo: 6, sku: sku(10), status: "confirmed", fulfilment: "delivered", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 6 }, { kind: "advance_reversed", amount: 45_000, daysAgo: 4 }] });
+    // Closed under the earlier rule with its COD never recorded, as an older record may be.
+    const unpaid = await insertOrder(db, owner, { daysAgo: 20, sku: sku(11), status: "confirmed", fulfilment: "delivered" });
+    await db.query("update orders set order_status = 'closed', closed_at = delivered_at + interval '8 days' where id = $1", [unpaid.id]);
     await insertOrder(db, owner, { daysAgo: 6, sku: sku(4), status: "cancelled", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 6 }] });
     await insertOrder(db, owner, { daysAgo: 9, sku: sku(0), status: "cancelled", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 9 }, { kind: "advance_refunded", amount: t, daysAgo: 7 }] });
     await insertOrder(db, owner, { daysAgo: 8, sku: sku(6), status: "cancelled" });

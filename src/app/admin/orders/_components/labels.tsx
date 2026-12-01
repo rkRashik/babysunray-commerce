@@ -1,4 +1,4 @@
-import type { Order } from "@/modules/orders/internal";
+import type { OrderView } from "@/modules/orders/access";
 import { formatTaka } from "@/modules/storefront/i18n";
 
 // Plain labels for the four order dimensions, shown side by side and never merged into one status.
@@ -19,6 +19,7 @@ const LABEL: Record<string, string> = {
   partially_collected: "Partly paid",
   collected: "Collected, not fully settled",
   settled: "Settled",
+  paid: "Paid",
   none: "No return",
   requested: "Return requested",
   in_progress: "Return in progress",
@@ -87,6 +88,7 @@ const TONE: Record<string, "wait" | "ok" | "move" | "bad" | "quiet"> = {
   partially_collected: "wait",
   collected: "wait",
   settled: "ok",
+  paid: "ok",
   none: "quiet",
   requested: "wait",
   in_progress: "wait",
@@ -122,7 +124,7 @@ export function overdueBy(deadline: Date, now: Date): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-export function Dimensions({ order, compact = false }: { order: Pick<Order, "orderStatus" | "fulfilmentStatus" | "paymentStatus" | "returnStatus">; compact?: boolean }) {
+export function Dimensions({ order, compact = false }: { order: Pick<OrderView, "orderStatus" | "fulfilmentStatus" | "paymentStatus" | "returnStatus">; compact?: boolean }) {
   const items: [string, string][] = [
     ["Order", order.orderStatus],
     ["Fulfilment", order.fulfilmentStatus],

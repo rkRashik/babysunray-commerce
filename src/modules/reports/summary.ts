@@ -2,6 +2,8 @@ import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import type { Db } from "@/db/database";
 import { orders } from "@/db/schema";
+import { assertPermission, type Principal } from "../auth/principal";
+import { seesFinance } from "../orders/access";
 import { amountDuePaisa, heldByCourierPaisa, queueCondition, refundableAdvancePaisa } from "../orders/queries";
 import { type DateRange, rangeInstants } from "./dates";
 
@@ -28,12 +30,16 @@ export type PeriodReport = {
     bySource: Record<string, Bucket>;
     byOrderStatus: Record<string, Bucket>;
     byFulfilmentStatus: Record<string, Bucket>;
-    byPaymentStatus: Record<string, Bucket>;
   };
+  stock: { receipts: Bucket; dispatches: Bucket; adjustmentsIn: Bucket; adjustmentsOut: Bucket; returnRestocks: Bucket };
+};
+
+/** The money of the period: only for finance:read (ADR-0014). */
+export type PeriodFinance = {
+  byPaymentStatus: Record<string, Bucket>;
   /** COD money (collected, settled, deducted), return refunds, and manual advance payments (ADR-0013), each kept apart. */
   money: { collected: Bucket; settled: Bucket; deducted: Bucket; refunded: Bucket; advanceReceived: Bucket; advanceReversed: Bucket; advanceRefunded: Bucket };
   costs: { rtoCharges: Bucket; returnShippingBusiness: Bucket; returnShippingCustomer: Bucket };
-  stock: { receipts: Bucket; dispatches: Bucket; adjustmentsIn: Bucket; adjustmentsOut: Bucket; returnRestocks: Bucket };
   outstanding: Outstanding;
 };
 
@@ -46,7 +52,9 @@ export type Outstanding = {
   inTransit: Bucket;
   /** Delivered, and the collection not (fully) recorded. */
   deliveredToCollect: Bucket;
-  /** The two above together: every order on the "to collect" list, at its total less COD collected and verified advance money. */
+  /** Of the delivered ones, those already closed: an exception to resolve (closing is refused while money is due). */
+  closedToCollect: Bucket;
+  /** In transit and delivered together: every order on the "to collect" list, at its total less COD collected and verified advance money. */
   awaitingCollection: Bucket;
   /** Cancelled or returned (RTO) orders holding verified advance money not yet paid back (a manual refund is due). */
   advanceRefundDue: Bucket;
@@ -68,6 +76,7 @@ export function exactInteger(value: unknown): number {
 
 const bucket = (row: { count?: unknown; amount?: unknown } | undefined): Bucket => ({ count: exactInteger(row?.count), amountPaisa: exactInteger(row?.amount) });
 
+/** Not permission-checked: part of reads that are (finance:read). */
 export async function getOutstanding(tx: Db): Promise<Outstanding> {
   const beforeDispatch = sql`${orders.orderStatus} = 'confirmed' and ${orders.fulfilmentStatus} in ('unfulfilled', 'packed') and ${amountDuePaisa} > 0`;
   const toCollect = queueCondition("awaiting_collection");
@@ -80,6 +89,7 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
       ${part("advance", sql`${beforeDispatch} and ${orders.paymentMethod} <> 'cod'`, amountDuePaisa)},
       ${part("transit", sql`${toCollect} and ${orders.fulfilmentStatus} = 'dispatched'`, amountDuePaisa)},
       ${part("delivered", sql`${toCollect} and ${orders.fulfilmentStatus} = 'delivered'`, amountDuePaisa)},
+      ${part("closed", queueCondition("closed_unpaid"), amountDuePaisa)},
       ${part("refund", queueCondition("refund_due"), refundableAdvancePaisa)},
       count(*) filter (where ${queueCondition("unsettled")}) as held_count,
       coalesce(sum(${heldByCourierPaisa}), 0) as held_amount,
@@ -121,6 +131,7 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
     advanceBeforeDispatch: of("advance"),
     inTransit,
     deliveredToCollect,
+    closedToCollect: of("closed"),
     awaitingCollection: { count: inTransit.count + deliveredToCollect.count, amountPaisa: inTransit.amountPaisa + deliveredToCollect.amountPaisa },
     heldByCourier: of("held"),
     advanceRefundDue: of("refund"),
@@ -140,11 +151,13 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
 const SNAPSHOT = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
 /**
- * Three statements, whatever the range: the orders received (total and the four breakdowns, one UNION ALL), the money,
+ * Three statements, whatever the range (the money and the costs are left out without finance:read, not removed after): the orders received (total and the four breakdowns, one UNION ALL), the money,
  * costs and stock movements (one UNION ALL), and the outstanding state. A hosted database costs a round trip per
  * statement, so fewer statements is what makes the page fast.
  */
-export async function getPeriodReport(db: Db, range: DateRange): Promise<PeriodReport> {
+export async function getPeriodReport(db: Db, principal: Principal, range: DateRange): Promise<PeriodReport & { finance: PeriodFinance | null }> {
+  assertPermission(principal, "reports:read");
+  const finance = seesFinance(principal);
   const { start, end } = rangeInstants(range);
   return db.transaction(async (tx) => {
     const inRange = sql`created_at >= ${start} and created_at < ${end}`;
@@ -155,13 +168,19 @@ export async function getPeriodReport(db: Db, range: DateRange): Promise<PeriodR
       union all ${by("source", "source")}
       union all ${by("order_status", "order_status")}
       union all ${by("fulfilment_status", "fulfilment_status")}
-      union all ${by("payment_status", "payment_status")}
+      ${finance ? sql`union all ${by("payment_status", "payment_status")}` : sql``}
       order by 1, 2`);
     const breakdown = (dim: string) => Object.fromEntries(received.filter((r) => r.dim === dim).map((r) => [r.key as string, bucket(r)]));
     const totalRow = received.find((r) => r.dim === "total");
     // An RTO charge can be corrected; the order's current charge counts in the range of its latest recording.
     const { rows: recorded } = await tx.execute<{ section: string; kind: string; count: string; amount: string }>(sql`
-      select 'money'::text as section, kind::text as kind, count(*) as count, coalesce(sum(amount_paisa), 0) as amount from payment_entries
+      select 'stock'::text as section, case when movement_type = 'adjustment' then (case when quantity_delta > 0 then 'adjustment_in' else 'adjustment_out' end) else movement_type::text end as kind,
+             count(*) as count, coalesce(sum(quantity_delta), 0) as amount
+        from stock_movements where created_at >= ${start} and created_at < ${end} group by 2
+      ${
+        finance
+          ? sql`union all
+      select 'money', kind::text, count(*), coalesce(sum(amount_paisa), 0) from payment_entries
        where occurred_on between ${range.from}::date and ${range.to}::date group by kind
       union all
       select 'rto', 'rto', count(*), coalesce(sum(o.rto_charge_paisa), 0) from orders o
@@ -170,11 +189,9 @@ export async function getPeriodReport(db: Db, range: DateRange): Promise<PeriodR
          and (select max(e.created_at) from order_events e where e.order_id = o.id and e.event = 'rto_charge_recorded') < ${end}
       union all
       select 'shipping', shipping_paid_by::text, count(*), coalesce(sum(return_shipping_cost_paisa), 0) from returns
-       where return_shipping_cost_paisa is not null and received_at >= ${start} and received_at < ${end} group by shipping_paid_by
-      union all
-      select 'stock', case when movement_type = 'adjustment' then (case when quantity_delta > 0 then 'adjustment_in' else 'adjustment_out' end) else movement_type::text end,
-             count(*), coalesce(sum(quantity_delta), 0)
-        from stock_movements where created_at >= ${start} and created_at < ${end} group by 2`);
+       where return_shipping_cost_paisa is not null and received_at >= ${start} and received_at < ${end} group by shipping_paid_by`
+          : sql``
+      }`);
     const pick = (section: string, kind: string) => bucket(recorded.find((r) => r.section === section && r.kind === kind));
     return {
       range,
@@ -186,22 +203,27 @@ export async function getPeriodReport(db: Db, range: DateRange): Promise<PeriodR
         bySource: breakdown("source"),
         byOrderStatus: breakdown("order_status"),
         byFulfilmentStatus: breakdown("fulfilment_status"),
-        byPaymentStatus: breakdown("payment_status"),
       },
-      money: {
-        collected: pick("money", "collected"),
-        settled: pick("money", "settled"),
-        deducted: pick("money", "deducted"),
-        refunded: pick("money", "refunded"),
-        advanceReceived: pick("money", "advance_received"),
-        advanceReversed: pick("money", "advance_reversed"),
-        advanceRefunded: pick("money", "advance_refunded"),
-      },
-      costs: {
-        rtoCharges: pick("rto", "rto"),
-        returnShippingBusiness: pick("shipping", "business"),
-        returnShippingCustomer: pick("shipping", "customer"),
-      },
+      finance: finance
+        ? {
+            byPaymentStatus: breakdown("payment_status"),
+            money: {
+              collected: pick("money", "collected"),
+              settled: pick("money", "settled"),
+              deducted: pick("money", "deducted"),
+              refunded: pick("money", "refunded"),
+              advanceReceived: pick("money", "advance_received"),
+              advanceReversed: pick("money", "advance_reversed"),
+              advanceRefunded: pick("money", "advance_refunded"),
+            },
+            costs: {
+              rtoCharges: pick("rto", "rto"),
+              returnShippingBusiness: pick("shipping", "business"),
+              returnShippingCustomer: pick("shipping", "customer"),
+            },
+            outstanding: await getOutstanding(tx),
+          }
+        : null,
       // amountPaisa here is units, not money (the Bucket shape is shared).
       stock: {
         receipts: pick("stock", "receipt"),
@@ -210,7 +232,6 @@ export async function getPeriodReport(db: Db, range: DateRange): Promise<PeriodR
         adjustmentsOut: pick("stock", "adjustment_out"),
         returnRestocks: pick("stock", "return_restock"),
       },
-      outstanding: await getOutstanding(tx),
     };
   }, SNAPSHOT);
 }
@@ -219,6 +240,8 @@ export type CodRow = {
   id: string;
   number: number;
   createdAt: Date;
+  /** "confirmed" or "closed". */
+  orderStatus: string;
   fulfilmentStatus: string;
   paymentStatus: string;
   totalPaisa: number;
@@ -238,11 +261,12 @@ export const COD_LIST_LIMIT = 200;
  * or delivered, and not fully paid by COD collected plus verified advance money) or on the "unsettled" one (collected and
  * neither settled nor recorded as deducted). The same conditions and amounts as those queues and the totals. No customer name, phone or address (routine report, D-10).
  */
-export async function getCodReconciliation(db: Db): Promise<{ generatedAt: Date; rows: CodRow[]; truncated: boolean; outstanding: Outstanding }> {
+export async function getCodReconciliation(db: Db, principal: Principal): Promise<{ generatedAt: Date; rows: CodRow[]; truncated: boolean; outstanding: Outstanding }> {
+  assertPermission(principal, "finance:read");
   return db.transaction(async (tx) => {
     const { rows: now } = await tx.execute<{ now: string }>(sql`select now() as now`);
     const { rows } = await tx.execute<Record<string, string>>(sql`
-      select id, number, created_at, fulfilment_status, payment_status, total_paisa, advance_received_paisa, cod_collected_paisa, cod_settled_paisa, cod_deducted_paisa,
+      select id, number, created_at, order_status, fulfilment_status, payment_status, total_paisa, advance_received_paisa, cod_collected_paisa, cod_settled_paisa, cod_deducted_paisa,
              case when ${queueCondition("awaiting_collection")} then ${amountDuePaisa} else 0 end as awaiting,
              ${heldByCourierPaisa} as held
         from ${orders}
@@ -256,6 +280,7 @@ export async function getCodReconciliation(db: Db): Promise<{ generatedAt: Date;
         id: r.id,
         number: exactInteger(r.number),
         createdAt: new Date(r.created_at),
+        orderStatus: r.order_status,
         fulfilmentStatus: r.fulfilment_status,
         paymentStatus: r.payment_status,
         totalPaisa: exactInteger(r.total_paisa),

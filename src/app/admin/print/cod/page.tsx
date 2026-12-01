@@ -10,10 +10,10 @@ export const metadata = { title: "COD reconciliation · Admin", robots: { index:
 
 // Printable period report and COD reconciliation summary. Routine document: order numbers and amounts only.
 export default async function CodPrintPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin("reports:read");
+  const principal = await requireAdmin("finance:read");
   const { range, error } = readRange(await searchParams);
   const db = getDb();
-  const [report, cod] = await Promise.all([range ? getPeriodReport(db, range) : null, getCodReconciliation(db)]);
+  const [report, cod] = await Promise.all([range ? getPeriodReport(db, principal, range) : null, getCodReconciliation(db, principal)]);
   return (
     <PrintPage
       title="COD reconciliation summary"
@@ -21,7 +21,7 @@ export default async function CodPrintPage({ searchParams }: { searchParams: Pro
       generatedAt={cod.generatedAt}
       back={{ href: range ? `/admin/reports?from=${range.from}&to=${range.to}` : "/admin/reports", label: "Back to reports" }}
     >
-      {report ? <PeriodReportView r={report} /> : null}
+      {report?.finance ? <PeriodReportView r={report} f={report.finance} /> : null}
       <OutstandingView o={cod.outstanding} />
       {cod.rows.length === 0 ? <p>No order has COD money open.</p> : <CodTable rows={cod.rows} links={false} />}
       {cod.truncated ? <p className="text-sm">Only the oldest {COD_LIST_LIMIT} orders are listed; the totals cover all of them.</p> : null}

@@ -39,7 +39,8 @@ export type OrderDetail = Order & {
  * One order with everything that belongs to it, read from one snapshot: a read-only REPEATABLE READ
  * transaction (a savepoint when `db` is already a transaction), with the queries run one after another, never
  * concurrently on one connection (node-postgres queues them today and pg@9 will refuse it). So the version,
- * the child rows and the totals always describe the same moment.
+ * the child rows and the totals always describe the same moment. The whole record, money included, and not
+ * permission-checked: pages and the API read through access.ts.
  */
 export async function getOrderDetail(db: Db, orderId: string): Promise<OrderDetail> {
   const id = validateId(orderId, "orderId");
@@ -90,6 +91,7 @@ export const ORDER_QUEUES = {
   cancellation_requests: "Cancellation request to review",
   returning: "Returning to sender (RTO), not received yet",
   awaiting_collection: "Dispatched or delivered, COD not fully collected",
+  closed_unpaid: "Closed with money still to collect",
   unsettled: "Collected by the courier, not fully settled to you",
   payment_to_verify: "Advance payment reference to verify",
   refund_due: "Cancelled or returned, with advance money to refund",
@@ -110,6 +112,7 @@ const openRequest = sql`exists (select 1 from ${cancellationRequests} where ${ca
 // Cancelled, or returned to the shop undelivered, while holding verified advance money not paid back (rules.ts, advanceRefundDue).
 const refundDue = sql`((${orders.orderStatus} = 'cancelled' or (${orders.orderStatus} = 'confirmed' and ${orders.fulfilmentStatus} = 'rto_received'))
   and ${refundableAdvancePaisa} > 0)`;
+const closedUnpaid = sql`(${orders.orderStatus} = 'closed' and ${orders.fulfilmentStatus} = 'delivered' and ${amountDuePaisa} > 0)`;
 const referenceToVerify = sql`exists (select 1 from ${advancePayments} where ${advancePayments.orderId} = ${orders.id} and ${advancePayments.status} = 'submitted')`;
 
 export function queueCondition(queue: OrderQueue): SQL {
@@ -130,7 +133,10 @@ export function queueCondition(queue: OrderQueue): SQL {
     case "returning":
       return sql`(${confirmed} and ${orders.fulfilmentStatus} = 'rto')`;
     case "awaiting_collection":
-      return sql`(${confirmed} and ${orders.fulfilmentStatus} in ('dispatched', 'delivered') and ${amountDuePaisa} > 0)`;
+      // A closed order keeps its debt: closing does not collect money (rules.ts refuses it now; older orders may hold one).
+      return sql`(${orders.orderStatus} in ('confirmed', 'closed') and ${orders.fulfilmentStatus} in ('dispatched', 'delivered') and ${amountDuePaisa} > 0)`;
+    case "closed_unpaid":
+      return closedUnpaid;
     case "unsettled":
       return sql`(${heldByCourierPaisa} > 0)`;
     case "payment_to_verify":
@@ -141,29 +147,27 @@ export function queueCondition(queue: OrderQueue): SQL {
 }
 
 /**
- * Needs the Owner now: past its verification deadline, expired, with an open cancellation request, with a payment
- * reference to verify, or cancelled with advance money still to refund.
+ * Needs someone now: past its verification deadline, expired or with an open cancellation request; with `money` also a payment
+ * reference to verify, advance money to refund, or an order closed with money still to collect.
  */
-const attentionCondition = sql`(${orders.orderStatus} = 'verification_expired'
+const attentionCondition = (money: boolean) => sql`(${orders.orderStatus} = 'verification_expired'
   or (${orders.orderStatus} = 'pending_verification' and ${orders.verificationExpiresAt} <= now())
-  or ${openRequest}
-  or ${referenceToVerify}
-  or ${refundDue})`;
+  or ${openRequest}${money ? sql` or ${referenceToVerify} or ${refundDue} or ${closedUnpaid}` : sql``})`;
 
 /**
  * How many orders each work queue (and "needs attention") holds now: one statement, one pass over the orders, using
- * the same conditions as the list a chip opens, so a count and its list always agree.
+ * the same conditions as the list a chip opens, so a count and its list always agree. Not permission-checked: pages and the
+ * API read through access.ts.
  */
-export async function orderQueueCounts(db: Db): Promise<{ attention: number; queues: Record<OrderQueue, number> }> {
-  const names = Object.keys(ORDER_QUEUES) as OrderQueue[];
+export async function orderQueueCounts<Q extends OrderQueue = OrderQueue>(db: Db, names = Object.keys(ORDER_QUEUES) as Q[], money = true): Promise<{ attention: number; queues: Record<Q, number> }> {
   const { rows } = await db.execute<Record<string, string>>(
-    sql`select count(*) filter (where ${attentionCondition}) as attention, ${sql.join(
+    sql`select count(*) filter (where ${attentionCondition(money)}) as attention, ${sql.join(
       names.map((q) => sql`count(*) filter (where ${queueCondition(q)}) as ${sql.identifier(q)}`),
       sql`, `,
     )} from ${orders}`,
   );
   const row = rows[0];
-  return { attention: Number(row.attention), queues: Object.fromEntries(names.map((q) => [q, Number(row[q])])) as Record<OrderQueue, number> };
+  return { attention: Number(row.attention), queues: Object.fromEntries(names.map((q) => [q, Number(row[q])])) as Record<Q, number> };
 }
 
 export type OrderKey = { createdAt: string; id: string };
@@ -200,15 +204,18 @@ export function classifyOrderSearch(raw: unknown): OrderSearch | null {
 
 const escapeLike = (term: string) => `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+export type OrderListOptions = { limit: number; status?: OrderStatus; attention?: boolean; /** False: "needs attention" without its money reasons. */ attentionMoney?: boolean; queue?: OrderQueue; number?: string; search?: OrderSearch; after?: OrderKey };
+
 /**
  * Orders newest first, in keyset pages. Filters: commercial status, "needs attention" (pending past its
  * deadline, expired, or with an open cancellation request), a work queue, the order number, and a search (number, exact
  * normalized phone, or part of the customer's name). Each page is bounded (at most 100 rows) and ordered by the
- * (created_at, id) index; the caller keeps contact details out of URLs.
+ * (created_at, id) index; the caller keeps contact details out of URLs. Not permission-checked: pages and the API read
+ * through access.ts.
  */
 export async function listOrders(
   db: Db,
-  options: { limit: number; status?: OrderStatus; attention?: boolean; queue?: OrderQueue; number?: string; search?: OrderSearch; after?: OrderKey },
+  options: OrderListOptions,
 ): Promise<{ items: (Order & { key: OrderKey; openRequest: boolean })[]; hasMore: boolean }> {
   const { limit, status, attention, queue, after } = options;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalidInput("limit", "must be 1 to 100");
@@ -230,7 +237,7 @@ export async function listOrders(
         search?.kind === "phone" ? eq(orders.customerPhone, search.phone) : undefined,
         search?.kind === "name" ? sql`normalize(${orders.customerName}, NFC) ilike ${escapeLike(search.name)}` : undefined,
         queue ? queueCondition(queue) : undefined,
-        attention ? attentionCondition : undefined,
+        attention ? attentionCondition(options.attentionMoney !== false) : undefined,
         after ? sql`(${orders.createdAt}, ${orders.id}) < (${after.createdAt}::timestamptz, ${validateId(after.id, "cursor")}::uuid)` : undefined,
       ),
     )

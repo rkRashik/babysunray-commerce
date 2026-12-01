@@ -7,6 +7,7 @@ import { receiveStock } from "../../src/modules/inventory/service";
 import { refundAdvanceOnce, reverseAdvanceOnce, verifyAdvanceOnce } from "../../src/modules/orders/advance";
 import {
   cancelOrderOnce,
+  closeOrderOnce,
   confirmOrderOnce,
   createReturnOnce,
   deliverOrderOnce,
@@ -20,10 +21,10 @@ import {
   setDeliveryZoneOnce,
   submitOrderOnce,
 } from "../../src/modules/orders/operations";
-import { getOrderDetail, listOrders, orderQueueCounts } from "../../src/modules/orders/queries";
+import { getOrderDetail, listOrders, type OrderQueue, orderQueueCounts } from "../../src/modules/orders/queries";
 import { amountDue, dhakaToday, refundableAdvance } from "../../src/modules/orders/rules";
 import { readDashboard } from "../../src/modules/reports/dashboard";
-import { getCodReconciliation, getOutstanding, type Outstanding } from "../../src/modules/reports/summary";
+import { getCodReconciliation, getOutstanding, getPeriodReport, type Outstanding } from "../../src/modules/reports/summary";
 import { clearAuthState, createTestAuth, createVerifiedOwner } from "../support/auth";
 import { createTestVariant, errorCodeOf, TEST_ACTOR } from "../support/fixtures";
 import { createTestDb } from "../support/test-database";
@@ -76,14 +77,14 @@ async function order(method: "cod" | "bkash", to: "confirmed" | "dispatched" | "
   for (const op of steps) await step(op, id);
   return id;
 }
-const rowOf = async (id: string) => (await getCodReconciliation(db)).rows.find((r) => r.id === id);
-const queued = async (id: string, queue: "awaiting_collection" | "unsettled" | "refund_due") => (await listOrders(db, { limit: 100, queue })).items.some((o) => o.id === id);
+const rowOf = async (id: string) => (await getCodReconciliation(db, owner)).rows.find((r) => r.id === id);
+const queued = async (id: string, queue: OrderQueue) => (await listOrders(db, { limit: 100, queue })).items.some((o) => o.id === id);
 
 /** Filter, rows, totals, order queues and dashboard describe the same money, and reading them records nothing. */
 async function consistent(): Promise<Outstanding> {
   const records = async () => (await pool.query("select (select json_agg(e order by e.id)::text from payment_entries e) as entries, (select json_agg(o order by o.id)::text from orders o) as orders")).rows[0];
   const before = await records();
-  const { rows, truncated, outstanding: o } = await getCodReconciliation(db);
+  const { rows, truncated, outstanding: o } = await getCodReconciliation(db, owner);
   const counts = (await orderQueueCounts(db)).queues;
   const dashboard = await readDashboard(db, owner, { days: 7, low: 3 });
   expect(await getOutstanding(db)).toEqual(o);
@@ -92,7 +93,7 @@ async function consistent(): Promise<Outstanding> {
   expect(truncated).toBe(false);
   for (const r of rows) {
     const full = await getOrderDetail(db, r.id);
-    const collectible = full.orderStatus === "confirmed" && ["dispatched", "delivered"].includes(full.fulfilmentStatus);
+    const collectible = ["confirmed", "closed"].includes(full.orderStatus) && ["dispatched", "delivered"].includes(full.fulfilmentStatus);
     expect(r, r.id).toMatchObject({
       totalPaisa: full.totalPaisa,
       advancePaisa: full.advanceReceivedPaisa,
@@ -113,6 +114,8 @@ async function consistent(): Promise<Outstanding> {
   expect(o.heldByCourier).toEqual(sum((r) => r.heldByCourierPaisa));
   expect(o.inTransit).toEqual(sum((r) => (r.fulfilmentStatus === "dispatched" ? r.awaitingCollectionPaisa : 0)));
   expect(o.deliveredToCollect).toEqual(sum((r) => (r.fulfilmentStatus === "delivered" ? r.awaitingCollectionPaisa : 0)));
+  expect(o.closedToCollect).toEqual(sum((r) => (r.orderStatus === "closed" ? r.awaitingCollectionPaisa : 0)));
+  expect(counts.closed_unpaid).toBe(o.closedToCollect.count);
   expect(counts.awaiting_collection).toBe(o.awaitingCollection.count);
   expect(counts.unsettled).toBe(o.heldByCourier.count);
   expect(counts.refund_due).toBe(o.advanceRefundDue.count);
@@ -265,5 +268,138 @@ describe("cancellations, returns and refunds", () => {
       expect(now.ledger.refundedPaisa - before.ledger.refundedPaisa).toBe(85_000);
       expect((await rowOf(id))?.awaitingCollectionPaisa ?? 0).toBe(0);
     }
+  });
+});
+
+describe("delivered and not collected", () => {
+  const windowOver = (id: string) => pool.query("update orders set delivered_at = now() - interval '8 days' where id = $1", [id]);
+  /** An order closed under the earlier rule, as older records may be (written straight into the test database). */
+  async function closedUnpaid(method: "cod" | "bkash", paid: number[] = []) {
+    const id = await order(method, "delivered", method === "bkash" ? [40_001, TOTAL - 40_001] : []);
+    if (method === "bkash") await reverse(id, 40_001);
+    for (const amount of paid) {
+      await pay(id, "collected", amount);
+      await pay(id, "settled", amount);
+    }
+    await windowOver(id);
+    await pool.query("update orders set order_status = 'closed', closed_at = now() where id = $1", [id]);
+    return id;
+  }
+
+  it("cannot be closed, by the Owner or staff, until it is fully paid; then it closes", async () => {
+    const id = await order("cod", "delivered");
+    await windowOver(id);
+    expect(await errorCodeOf(step(closeOrderOnce, id))).toBe("INVALID_TRANSITION");
+    // Partly collected and settled is the case that looked finished.
+    await pay(id, "collected", 33_333);
+    await pay(id, "settled", 33_333);
+    expect(await errorCodeOf(step(closeOrderOnce, id))).toBe("INVALID_TRANSITION");
+    expect(await rowOf(id)).toMatchObject({ orderStatus: "confirmed", awaitingCollectionPaisa: TOTAL - 33_333 });
+    await consistent();
+    await pay(id, "collected", TOTAL - 33_333);
+    // A late courier settlement keeps it open, as before.
+    expect(await errorCodeOf(step(closeOrderOnce, id))).toBe("INVALID_TRANSITION");
+    await pay(id, "settled", TOTAL - 33_333 - 5_000);
+    await pay(id, "deducted", 5_000);
+    expect((await step(closeOrderOnce, id)).value).toMatchObject({ orderStatus: "closed", paymentStatus: "settled" });
+    expect(await rowOf(id)).toBeUndefined();
+    await consistent();
+  });
+
+  it("an advance undone after delivery keeps the order open until that money is there", async () => {
+    const id = await order("bkash", "delivered", [40_001, TOTAL - 40_001]);
+    await windowOver(id);
+    await reverse(id, 40_001);
+    expect(await errorCodeOf(step(closeOrderOnce, id))).toBe("INVALID_TRANSITION");
+    await advance(id, 40_001);
+    expect((await step(closeOrderOnce, id)).value.orderStatus).toBe("closed");
+  });
+
+  it("closed before that rule: it stays in the list, the queues and the totals as it is, and reading it changes nothing", async () => {
+    const id = await closedUnpaid("cod", [33_333]);
+    const now = await consistent();
+    expect(await rowOf(id)).toMatchObject({ orderStatus: "closed", fulfilmentStatus: "delivered", collectedPaisa: 33_333, awaitingCollectionPaisa: TOTAL - 33_333, heldByCourierPaisa: 0 });
+    expect(change(start.deliveredToCollect, now.deliveredToCollect)).toEqual([1, TOTAL - 33_333]);
+    expect(change(start.closedToCollect, now.closedToCollect)).toEqual([1, TOTAL - 33_333]);
+    for (const q of ["awaiting_collection", "closed_unpaid"] as const) expect(await queued(id, q), q).toBe(true);
+    expect((await listOrders(db, { limit: 100, attention: true })).items.some((o) => o.id === id)).toBe(true);
+    const dashboard = await readDashboard(db, owner, { days: 7, low: 3 });
+    expect(dashboard.work!.queues.closed_unpaid!.count).toBe(now.closedToCollect.count);
+    expect(await getOrderDetail(db, id)).toMatchObject({ orderStatus: "closed", paymentStatus: "partially_collected", codCollectedPaisa: 33_333 });
+  });
+
+  it("the Owner resolves it by recording what really arrived: once per key, in the ledger and the history, the order still closed", async () => {
+    const id = await closedUnpaid("cod");
+    const before = await consistent();
+    const received = dashboardReceived;
+    const was = await received();
+    const k = key();
+    const input = { orderId: id, expectedVersion: await v(id), kind: "collected" as const, amountPaisa: TOTAL, occurredOn: today };
+    await recordPaymentOnce(db, owner, k, input);
+    expect((await recordPaymentOnce(db, owner, k, input)).replayed).toBe(true);
+    // Collected by the courier is not received: only its settlement is.
+    expect(await received()).toBe(was);
+    expect(await rowOf(id)).toMatchObject({ orderStatus: "closed", awaitingCollectionPaisa: 0, heldByCourierPaisa: TOTAL });
+    let now = await consistent();
+    expect(change(before.closedToCollect, now.closedToCollect)).toEqual([-1, -TOTAL]);
+    expect(change(before.heldByCourier, now.heldByCourier)).toEqual([1, TOTAL]);
+    await pay(id, "settled", TOTAL);
+    expect((await received()) - was).toBe(TOTAL);
+    expect(await rowOf(id)).toBeUndefined();
+    now = await consistent();
+    expect(change(before.awaitingCollection, now.awaitingCollection)).toEqual([-1, -TOTAL]);
+    const full = await getOrderDetail(db, id);
+    expect(full).toMatchObject({ orderStatus: "closed", paymentStatus: "settled" });
+    expect(full.payments.map((p) => [p.kind, p.amountPaisa])).toEqual([["collected", TOTAL], ["settled", TOTAL]]);
+    expect(full.events.map((e) => e.event).slice(-2)).toEqual(["cod_collected", "cod_settled"]);
+    expect(await errorCodeOf(pay(id, "collected", 1))).toBe("INVALID_TRANSITION");
+  });
+
+  it("a closed advance order takes the money that arrives late by its own verification, never more than is due", async () => {
+    const id = await closedUnpaid("bkash");
+    expect(await rowOf(id)).toMatchObject({ orderStatus: "closed", advancePaisa: TOTAL - 40_001, awaitingCollectionPaisa: 40_001 });
+    expect(await errorCodeOf(advance(id, 40_002))).toBe("PAYMENT_LIMIT_EXCEEDED");
+    await advance(id, 40_001);
+    expect(await rowOf(id)).toBeUndefined();
+    expect((await getOrderDetail(db, id)).orderStatus).toBe("closed");
+    await consistent();
+  });
+
+  it("closed and paid, cancelled, or returned to the shop: never an exception", async () => {
+    const paid = await order("cod", "delivered");
+    await pay(paid, "collected", TOTAL);
+    await pay(paid, "settled", TOTAL);
+    await windowOver(paid);
+    await step(closeOrderOnce, paid);
+    const back = await order("cod", "dispatched");
+    for (const op of [markRtoOnce, receiveRtoOnce]) await step(op, back);
+    const item = (await getOrderDetail(db, back)).quarantine[0];
+    await inspectQuarantineOnce(db, owner, key(), { orderId: back, quarantineItemId: item.id, expectedVersion: await v(back), outcome: "restock" });
+    await step(closeOrderOnce, back);
+    const cancelled = await order("cod", "confirmed");
+    await step(cancelOrderOnce, cancelled);
+    const now = await consistent();
+    for (const id of [paid, back, cancelled]) for (const q of ["closed_unpaid", "awaiting_collection"] as const) expect(await queued(id, q), q).toBe(false);
+    expect(change(start.closedToCollect, now.closedToCollect)).toEqual([0, 0]);
+  });
+});
+
+const dashboardReceived = async () => (await readDashboard(db, owner, { days: 1, low: 3 })).money!.period.receivedPaisa;
+
+describe("dates", () => {
+  it("money counts on the Bangladesh date the Owner entered, at the edges of a range too, and never on a future one", async () => {
+    const id = await order("cod", "delivered");
+    const on = async (kind: "collected" | "settled", amountPaisa: number, occurredOn: string) => recordPaymentOnce(db, owner, key(), { orderId: id, expectedVersion: await v(id), kind, amountPaisa, occurredOn });
+    const report = async (from: string, to: string) => (await getPeriodReport(db, owner, { from, to })).finance!.money;
+    const [first, last] = [await report("2024-02-29", "2024-02-29"), await report("2024-03-01", "2024-03-31")];
+    await on("collected", TOTAL, "2024-02-29");
+    await on("settled", 10_001, "2024-03-01");
+    await on("settled", 20_002, "2024-03-31");
+    expect((await report("2024-02-29", "2024-02-29")).collected.amountPaisa - first.collected.amountPaisa).toBe(TOTAL);
+    expect((await report("2024-03-01", "2024-03-31")).settled.amountPaisa - last.settled.amountPaisa).toBe(30_003);
+    expect((await report("2024-03-02", "2024-03-30")).settled.amountPaisa).toBe(0);
+    const tomorrow = dhakaToday(new Date(Date.now() + 24 * 3_600_000));
+    expect(await errorCodeOf(on("settled", 1, tomorrow))).toBe("INVALID_INPUT");
+    await consistent();
   });
 });

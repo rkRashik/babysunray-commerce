@@ -109,7 +109,7 @@ async function DashboardBody({ principal, range, chosenLow }: { principal: Princ
   const stock = d.stock ? <StockPanel stock={d.stock} chosenLow={chosenLow !== null} canReceive={canReceive} range={range} /> : null;
   const bySize = d.stock ? <StockBySize stock={d.stock} /> : null;
   const catalogue = overview ? <Missing overview={overview} complete={drafts?.complete ?? null} limit={role === "catalogue" ? 10 : 4} /> : null;
-  const business = d.money ? <Business money={d.money} range={range} /> : null;
+  const business = d.activity ? <Business activity={d.activity} money={d.money} range={range} /> : null;
   const position = d.money ? <MoneyPosition money={d.money} /> : null;
   const steps = d.work ? <OrdersToMove work={d.work} now={now} canPrint={can(principal, "orders:write")} /> : null;
   const latest = d.work ? <LatestOrders work={d.work} now={now} /> : null;

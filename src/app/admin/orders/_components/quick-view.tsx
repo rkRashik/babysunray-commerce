@@ -136,21 +136,27 @@ export function OrderQuickView() {
                   <dd className="text-right">{bdt(order.deliveryChargePaisa)}</dd>
                   <dt className="font-bold">{order.paymentMethod === "cod" ? "Total (COD)" : `Total (advance ${order.paymentMethodLabel})`}</dt>
                   <dd className="text-right font-bold">{bdt(order.totalPaisa)}</dd>
-                  {order.paymentMethod !== "cod" ? (
+                  {!order.finance ? (
+                    <>
+                      <dt className="text-gray-700">Still due</dt>
+                      <dd className="text-right">{bdt(order.amountDuePaisa)}</dd>
+                    </>
+                  ) : null}
+                  {order.finance && order.paymentMethod !== "cod" ? (
                     <>
                       <dt className="text-gray-700">Verified as received</dt>
-                      <dd className="text-right">{bdt(order.advanceReceivedPaisa)}</dd>
+                      <dd className="text-right">{bdt(order.finance.advanceReceivedPaisa)}</dd>
                     </>
                   ) : null}
                   {/* The courier's three amounts once money has moved; before that one line says so. */}
-                  {order.codCollectedPaisa || order.codSettledPaisa || order.codDeductedPaisa ? (
+                  {!order.finance ? null : order.finance.codCollectedPaisa || order.finance.codSettledPaisa || order.finance.codDeductedPaisa ? (
                     <>
                       <dt className="text-gray-700">Collected by courier</dt>
-                      <dd className="text-right">{bdt(order.codCollectedPaisa)}</dd>
+                      <dd className="text-right">{bdt(order.finance.codCollectedPaisa)}</dd>
                       <dt className="text-gray-700">Settled to you</dt>
-                      <dd className="text-right">{bdt(order.codSettledPaisa)}</dd>
+                      <dd className="text-right">{bdt(order.finance.codSettledPaisa)}</dd>
                       <dt className="text-gray-700">Kept by courier</dt>
-                      <dd className="text-right">{bdt(order.codDeductedPaisa)}</dd>
+                      <dd className="text-right">{bdt(order.finance.codDeductedPaisa)}</dd>
                     </>
                   ) : (
                     <>

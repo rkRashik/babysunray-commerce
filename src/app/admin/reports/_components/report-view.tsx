@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatOrderNumber } from "@/modules/orders/rules";
-import type { Bucket, CodRow, Outstanding, PeriodReport } from "@/modules/reports/summary";
+import type { Bucket, CodRow, Outstanding, PeriodFinance, PeriodReport } from "@/modules/reports/summary";
 import { bdt, label, tone } from "../../orders/_components/labels";
 import { ScrollArea } from "../../_components/scroll-area";
 import { Stat } from "../../_components/stat";
@@ -68,6 +68,7 @@ export function OutstandingView({ o, charts = false }: { o: Outstanding; charts?
           ["Confirmed, not dispatched: advance to be paid before dispatch", o.advanceBeforeDispatch],
           ["With the courier: to collect if delivered (it may come back)", o.inTransit],
           ["Delivered: collection not recorded yet", o.deliveredToCollect],
+          ...(o.closedToCollect.count ? ([["of these, already closed: open each and record what really arrived", o.closedToCollect]] as [string, Bucket][]) : []),
           ["Collected by the courier, not settled to you or recorded as kept by it", o.heldByCourier],
         ]}
       />
@@ -140,10 +141,10 @@ export function OutstandingView({ o, charts = false }: { o: Outstanding; charts?
 }
 
 /** The headline figures of the period: order activity and money recorded, kept apart so order value is never read as money. */
-export function KpiTiles({ r }: { r: PeriodReport }) {
+export function KpiTiles({ r, f }: { r: PeriodReport; f: PeriodFinance | null }) {
   return (
     // Both groups take the row's height and their cards stretch to it, so every card ends on one line whatever its note's length.
-    <div className="grid gap-x-5 gap-y-4 lg:grid-cols-[2fr_3fr]" data-testid="report-kpis">
+    <div className={`grid gap-x-5 gap-y-4 ${f ? "lg:grid-cols-[2fr_3fr]" : ""}`} data-testid="report-kpis">
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-bold">
           Orders placed <span className="font-normal text-gray-600">(activity, not money)</span>
@@ -153,36 +154,36 @@ export function KpiTiles({ r }: { r: PeriodReport }) {
           <Stat term="Order value placed" value={bdt(r.received.total.amountPaisa)} note="What these orders are worth. Not sales or money received." />
         </dl>
       </div>
-      <div className="flex flex-col gap-2">
+      {f ? <div className="flex flex-col gap-2">
         <h3 className="text-sm font-bold">
           Money recorded <span className="font-normal text-gray-600">(by the date you entered)</span>
         </h3>
         <dl className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-3">
-          <Stat term="COD collected by courier" value={bdt(r.money.collected.amountPaisa)} note="Taken from customers by the courier." />
-          <Stat term="Settled to you" value={bdt(r.money.settled.amountPaisa)} note="Paid to you by the courier." tone={r.money.settled.amountPaisa > 0 ? "ok" : undefined} />
-          <Stat term="Refunded" value={bdt(r.money.refunded.amountPaisa + r.money.advanceRefunded.amountPaisa)} note="Paid back by you to customers (returns and cancelled advance payments)." />
-          {r.money.advanceReceived.count ? (
+          <Stat term="COD collected by courier" value={bdt(f.money.collected.amountPaisa)} note="Taken from customers by the courier." />
+          <Stat term="Settled to you" value={bdt(f.money.settled.amountPaisa)} note="Paid to you by the courier." tone={f.money.settled.amountPaisa > 0 ? "ok" : undefined} />
+          <Stat term="Refunded" value={bdt(f.money.refunded.amountPaisa + f.money.advanceRefunded.amountPaisa)} note="Paid back by you to customers (returns and cancelled advance payments)." />
+          {f.money.advanceReceived.count ? (
             <Stat
               term="Advance payments verified"
-              value={bdt(r.money.advanceReceived.amountPaisa - r.money.advanceReversed.amountPaisa)}
+              value={bdt(f.money.advanceReceived.amountPaisa - f.money.advanceReversed.amountPaisa)}
               note="bKash, Nagad and bank transfers you checked in your account, less undone verifications."
               tone="ok"
             />
           ) : null}
         </dl>
-      </div>
+      </div> : null}
     </div>
   );
 }
 
 /** Orders placed in the period, by source and by their status now. `charts` adds the status bar (not in the printed copy). */
-export function OrdersSection({ r, charts = false }: { r: PeriodReport; charts?: boolean }) {
+export function OrdersSection({ r, f, charts = false }: { r: PeriodReport; f: PeriodFinance | null; charts?: boolean }) {
   const tables = (
     <div className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
       <Table caption="By source" rows={byKey(r.received.bySource)} amount="Order value" />
       <Table caption="By order status (now)" rows={byKey(r.received.byOrderStatus)} amount="Order value" />
       <Table caption="By fulfilment status (now)" rows={byKey(r.received.byFulfilmentStatus)} amount="Order value" />
-      <Table caption="By payment status (now)" rows={byKey(r.received.byPaymentStatus)} amount="Order value" />
+      {f ? <Table caption="By payment status (now)" rows={byKey(f.byPaymentStatus)} amount="Order value" /> : null}
     </div>
   );
   return (
@@ -198,7 +199,7 @@ export function OrdersSection({ r, charts = false }: { r: PeriodReport; charts?:
       {charts ? (
         // On screen the bar gives the overview; the four tables wait behind one toggle. The printed copy shows them all.
         <details className="text-sm">
-          <summary className="cursor-pointer py-3 font-semibold lg:py-1">Show the detail tables (by source, order, fulfilment and payment status)</summary>
+          <summary className="cursor-pointer py-3 font-semibold lg:py-1">Show the detail tables (by source, order{f ? ", fulfilment and payment status" : " and fulfilment status"})</summary>
           <div className="mt-3">{tables}</div>
         </details>
       ) : (
@@ -209,24 +210,24 @@ export function OrdersSection({ r, charts = false }: { r: PeriodReport; charts?:
 }
 
 /** COD money entered in the period. */
-export function CodMoneySection({ r }: { r: PeriodReport }) {
+export function CodMoneySection({ f }: { f: PeriodFinance }) {
   return (
     <div className="space-y-2">
       <Table
         caption="COD money recorded (by the date entered for each payment)"
         rows={[
-          ["Collected by the courier", r.money.collected],
-          ["Settled to you", r.money.settled],
-          ["Kept by the courier (recorded deductions)", r.money.deducted],
-          ["Refunded to customers", r.money.refunded],
+          ["Collected by the courier", f.money.collected],
+          ["Settled to you", f.money.settled],
+          ["Kept by the courier (recorded deductions)", f.money.deducted],
+          ["Refunded to customers", f.money.refunded],
         ]}
       />
       <Table
         caption="Advance payments recorded (bKash, Nagad, bank transfer; by the date the money arrived or was paid back)"
         rows={[
-          ["Verified as received", r.money.advanceReceived],
-          ["Verifications undone (mistakes)", r.money.advanceReversed],
-          ["Paid back for cancelled or returned orders", r.money.advanceRefunded],
+          ["Verified as received", f.money.advanceReceived],
+          ["Verifications undone (mistakes)", f.money.advanceReversed],
+          ["Paid back for cancelled or returned orders", f.money.advanceRefunded],
         ]}
       />
       <p className="text-xs text-gray-600">Courier fees appear only as the deductions you record from the courier&apos;s statements.</p>
@@ -234,18 +235,20 @@ export function CodMoneySection({ r }: { r: PeriodReport }) {
   );
 }
 
-/** Costs and stock movements recorded in the period. */
-export function CostsStockSection({ r }: { r: PeriodReport }) {
+/** Stock movements recorded in the period, and the costs beside them. */
+export function CostsStockSection({ r, f }: { r: PeriodReport; f: PeriodFinance | null }) {
   return (
     <div className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
-      <Table
-        caption="Costs recorded"
-        rows={[
-          ["RTO charges (by when last recorded)", r.costs.rtoCharges],
-          ["Return shipping paid by the business (by receipt)", r.costs.returnShippingBusiness],
-          ["Return shipping paid by the customer (by receipt)", r.costs.returnShippingCustomer],
-        ]}
-      />
+      {f ? (
+        <Table
+          caption="Costs recorded"
+          rows={[
+            ["RTO charges (by when last recorded)", f.costs.rtoCharges],
+            ["Return shipping paid by the business (by receipt)", f.costs.returnShippingBusiness],
+            ["Return shipping paid by the customer (by receipt)", f.costs.returnShippingCustomer],
+          ]}
+        />
+      ) : null}
       <Table
         caption="Stock movements (by time recorded)"
         amount="Units"
@@ -263,16 +266,19 @@ export function CostsStockSection({ r }: { r: PeriodReport }) {
 }
 
 /** Everything in the period, one after another: the printed copy. */
-export function PeriodReportView({ r }: { r: PeriodReport }) {
+export function PeriodReportView({ r, f }: { r: PeriodReport; f: PeriodFinance }) {
   return (
     <div className="space-y-6">
-      <KpiTiles r={r} />
-      <OrdersSection r={r} />
-      <CodMoneySection r={r} />
-      <CostsStockSection r={r} />
+      <KpiTiles r={r} f={f} />
+      <OrdersSection r={r} f={f} />
+      <CodMoneySection f={f} />
+      <CostsStockSection r={r} f={f} />
     </div>
   );
 }
+
+/** A closed order keeps what is still open on it, and says so. */
+const where = (r: CodRow) => `${label(r.fulfilmentStatus)}${r.orderStatus === "closed" ? ", closed" : ""}`;
 
 export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boolean }) {
   const order = (r: CodRow) => (links ? <Link href={`/admin/orders/${r.id}`} className="inline-flex min-h-11 items-center font-bold underline">{formatOrderNumber(r.number)}</Link> : formatOrderNumber(r.number));
@@ -286,7 +292,7 @@ export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boole
             <li key={r.id} className="px-4 py-2.5">
               <div className="flex items-center justify-between gap-3">
                 {order(r)}
-                <span className="text-sm text-gray-700">{label(r.fulfilmentStatus)}</span>
+                <span className="text-sm text-gray-700">{where(r)}</span>
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 pb-1 text-sm tabular-nums">
                 {(
@@ -345,7 +351,7 @@ export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boole
           {rows.map((r) => (
             <tr key={r.id}>
               <td>{links ? <Link href={`/admin/orders/${r.id}`} className="underline">{formatOrderNumber(r.number)}</Link> : formatOrderNumber(r.number)}</td>
-              <td>{label(r.fulfilmentStatus)}</td>
+              <td>{where(r)}</td>
               <td className="num">{bdt(r.totalPaisa)}</td>
               <td className="num">{bdt(r.advancePaisa)}</td>
               <td className="num">{bdt(r.collectedPaisa)}</td>

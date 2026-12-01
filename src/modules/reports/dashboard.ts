@@ -5,11 +5,12 @@ import type { Db } from "@/db/database";
 import { deliveryZones, orders, quarantineItems, returns } from "@/db/schema";
 import { type Permission, roleHasPermission } from "../auth/permissions";
 import { assertPermission, type Principal } from "../auth/principal";
-import { ORDER_QUEUES, type OrderQueue, queueCondition, refundableAdvancePaisa } from "../orders/queries";
+import { visibleQueues as orderQueues } from "../orders/access";
+import { type OrderQueue, queueCondition, refundableAdvancePaisa } from "../orders/queries";
 import { DELIVERY_ZONES, type DeliveryZone } from "../orders/rules";
 import { type DateRange, lastDays, previousRange, rangeInstants } from "./dates";
 import { type Bucket, exactInteger, getOutstanding, type Outstanding } from "./summary";
-import { type DailyActivity, getDailyActivity } from "./trend";
+import { type DailyMoney, type DailyOrders, getDailyMoney, getDailyOrders } from "./trend";
 
 // The dashboard (requirement OF-2): what the signed-in role may see, from the database as it is now. No targets, KPIs or derived
 // "sales": a placed order is not a sale, and money counts once it is recorded as received. Each part is read only for a role
@@ -20,7 +21,7 @@ const PREVIEW = 5;
 const STOCK_PREVIEW = 8;
 const LATEST = 7;
 export type QueueOrder = { id: string; number: number; createdAt: Date; verificationExpiresAt: Date; totalPaisa: number; paymentMethod: typeof orders.$inferSelect.paymentMethod; refundDuePaisa: number };
-export type LatestOrder = Pick<typeof orders.$inferSelect, "id" | "number" | "createdAt" | "source" | "orderStatus" | "fulfilmentStatus" | "paymentStatus" | "totalPaisa">;
+export type LatestOrder = Pick<typeof orders.$inferSelect, "id" | "number" | "createdAt" | "source" | "orderStatus" | "fulfilmentStatus" | "totalPaisa">;
 export type ReturnRow = { orderId: string; number: number; at: Date };
 export type ReturnQueue = { count: number; oldest: ReturnRow[] };
 
@@ -32,12 +33,17 @@ export type Work = {
   unconfiguredZones: DeliveryZone[];
 };
 
-export type PeriodMoney = {
+/** Orders placed: counts and order value, for reports:read. Not money. */
+export type PeriodActivity = {
   range: DateRange;
   orders: Bucket;
   /** Of the orders placed in the range, as they are now. */
   awaitingVerification: number;
   cancelled: number;
+};
+export type Activity = { period: PeriodActivity; previous: PeriodActivity; daily: DailyOrders[]; chart: DateRange };
+
+export type PeriodMoney = {
   collected: Bucket;
   settled: Bucket;
   deducted: Bucket;
@@ -49,11 +55,12 @@ export type PeriodMoney = {
   receivedPaisa: number;
   refundsPaisa: number;
 };
+/** For finance:read only (ADR-0014). */
 export type Money = {
   period: PeriodMoney;
   previous: PeriodMoney;
-  daily: DailyActivity[];
-  chart: DateRange;
+  /** The same days as the activity's. */
+  daily: DailyMoney[];
   /** As of now, whatever the period. */
   outstanding: Outstanding;
 };
@@ -69,19 +76,12 @@ export type Stock = {
   bySize: { size: string | null; onHand: number; reserved: number; available: number }[];
 };
 
-export type Dashboard = { generatedAt: Date; work: Work | null; money: Money | null; stock: Stock | null };
+export type Dashboard = { generatedAt: Date; work: Work | null; activity: Activity | null; money: Money | null; stock: Stock | null };
 
 const can = (principal: Principal, ...any: Permission[]) => any.some((p) => roleHasPermission(principal.role, p));
 
-/** Who may see each order queue: order work for order roles; money queues only for roles that see or handle money. */
-const QUEUE_PERMISSIONS: Partial<Record<OrderQueue, Permission[]>> = {
-  payment_to_verify: ["payments:verify"],
-  refund_due: ["payments:verify", "payments:record"],
-  awaiting_collection: ["payments:record", "reports:read"],
-  unsettled: ["payments:record", "reports:read"],
-};
-export const visibleQueues = (principal: Principal): OrderQueue[] =>
-  can(principal, "orders:read") ? (Object.keys(ORDER_QUEUES) as OrderQueue[]).filter((q) => can(principal, ...(QUEUE_PERMISSIONS[q] ?? ["orders:read"]))) : [];
+/** The order list's queues this role may see (orders/access.ts); deliveries to collect are on the dashboard only with reports. */
+export const visibleQueues = (principal: Principal): OrderQueue[] => orderQueues(principal).filter((q) => q !== "awaiting_collection" || can(principal, "reports:read"));
 
 const SNAPSHOT = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
@@ -92,12 +92,14 @@ const SNAPSHOT = { isolationLevel: "repeatable read", accessMode: "read only" } 
 export async function readDashboard(db: Db, principal: Principal, options: { days: number; low: number; today?: string; parts?: { stock?: boolean } }): Promise<Dashboard> {
   // Any signed-in role has a dashboard; what it holds is decided part by part.
   const range = lastDays(options.days, options.today);
+  const chart = lastDays(Math.max(7, options.days), options.today);
   return db.transaction(async (tx) => {
     const { rows } = await tx.execute<{ now: string }>(sql`select now() as now`);
     return {
       generatedAt: new Date(rows[0].now),
       work: can(principal, "orders:read") ? await readWork(tx, principal) : null,
-      money: can(principal, "reports:read") ? await readMoney(tx, principal, range, lastDays(Math.max(7, options.days), options.today)) : null,
+      activity: can(principal, "reports:read") ? await readActivity(tx, principal, range, chart) : null,
+      money: can(principal, "finance:read") ? await readMoney(tx, principal, range, chart) : null,
       stock: can(principal, "stock:read") && options.parts?.stock !== false ? await readStock(tx, principal, options.low) : null,
     };
   }, SNAPSHOT);
@@ -190,7 +192,7 @@ async function readWork(tx: Db, principal: Principal): Promise<Work> {
   const queueOf = (k: string): ReturnQueue => ({ count: count(k), oldest: returned.filter((r) => r.part === k).map(({ orderId, number, at }) => ({ orderId, number, at })) });
   // No customer name, phone or address: the list and the order pages have them.
   const latest = await tx
-    .select({ id: orders.id, number: orders.number, createdAt: orders.createdAt, source: orders.source, orderStatus: orders.orderStatus, fulfilmentStatus: orders.fulfilmentStatus, paymentStatus: orders.paymentStatus, totalPaisa: orders.totalPaisa })
+    .select({ id: orders.id, number: orders.number, createdAt: orders.createdAt, source: orders.source, orderStatus: orders.orderStatus, fulfilmentStatus: orders.fulfilmentStatus, totalPaisa: orders.totalPaisa })
     .from(orders)
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(LATEST);
@@ -208,38 +210,42 @@ async function readWork(tx: Db, principal: Principal): Promise<Work> {
   };
 }
 
-async function readMoney(tx: Db, principal: Principal, range: DateRange, chart: DateRange): Promise<Money> {
+async function readActivity(tx: Db, principal: Principal, range: DateRange, chart: DateRange): Promise<Activity> {
   assertPermission(principal, "reports:read");
   const previous = previousRange(range);
   const placed = (label: string, r: DateRange) => {
     const { start, end } = rangeInstants(r);
-    return sql`select ${label}::text as period, 'orders'::text as kind, count(*) as count, coalesce(sum(total_paisa), 0) as amount,
+    return sql`select ${label}::text as period, count(*) as count, coalesce(sum(total_paisa), 0) as amount,
         count(*) filter (where order_status in ('pending_verification', 'verification_expired')) as waiting, count(*) filter (where order_status = 'cancelled') as cancelled
       from orders where created_at >= ${start} and created_at < ${end}`;
   };
-  const entries = (label: string, r: DateRange) =>
-    sql`select ${label}::text, kind::text, count(*), coalesce(sum(amount_paisa), 0), 0, 0 from payment_entries where occurred_on between ${r.from}::date and ${r.to}::date group by kind`;
-  const { rows } = await tx.execute<{ period: string; kind: string; count: string; amount: string; waiting: string; cancelled: string }>(sql`
-    ${placed("now", range)} union all ${entries("now", range)} union all ${placed("previous", previous)} union all ${entries("previous", previous)}`);
-  const bucket = (period: string, kind: string): Bucket => {
-    const r = rows.find((x) => x.period === period && x.kind === kind);
-    return { count: exactInteger(r?.count ?? 0), amountPaisa: exactInteger(r?.amount ?? 0) };
+  const { rows } = await tx.execute<{ period: string; count: string; amount: string; waiting: string; cancelled: string }>(sql`${placed("now", range)} union all ${placed("previous", previous)}`);
+  const of = (period: string, r: DateRange): PeriodActivity => {
+    const row = rows.find((x) => x.period === period);
+    return { range: r, orders: { count: exactInteger(row?.count ?? 0), amountPaisa: exactInteger(row?.amount ?? 0) }, awaitingVerification: exactInteger(row?.waiting ?? 0), cancelled: exactInteger(row?.cancelled ?? 0) };
   };
-  const periodOf = (period: string, r: DateRange): PeriodMoney => {
-    const placedRow = rows.find((x) => x.period === period && x.kind === "orders");
-    const settled = bucket(period, "settled");
-    const advanceReceived = bucket(period, "advance_received");
-    const advanceReversed = bucket(period, "advance_reversed");
-    const returnRefunds = bucket(period, "refunded");
-    const advanceRefunds = bucket(period, "advance_refunded");
+  return { period: of("now", range), previous: of("previous", previous), daily: await getDailyOrders(tx, chart), chart };
+}
+
+async function readMoney(tx: Db, principal: Principal, range: DateRange, chart: DateRange): Promise<Money> {
+  assertPermission(principal, "finance:read");
+  const entries = (label: string, r: DateRange) =>
+    sql`select ${label}::text as period, kind::text as kind, count(*) as count, coalesce(sum(amount_paisa), 0) as amount from payment_entries where occurred_on between ${r.from}::date and ${r.to}::date group by kind`;
+  const { rows } = await tx.execute<{ period: string; kind: string; count: string; amount: string }>(sql`${entries("now", range)} union all ${entries("previous", previousRange(range))}`);
+  const periodOf = (period: string): PeriodMoney => {
+    const bucket = (kind: string): Bucket => {
+      const r = rows.find((x) => x.period === period && x.kind === kind);
+      return { count: exactInteger(r?.count ?? 0), amountPaisa: exactInteger(r?.amount ?? 0) };
+    };
+    const settled = bucket("settled");
+    const advanceReceived = bucket("advance_received");
+    const advanceReversed = bucket("advance_reversed");
+    const returnRefunds = bucket("refunded");
+    const advanceRefunds = bucket("advance_refunded");
     return {
-      range: r,
-      orders: bucket(period, "orders"),
-      awaitingVerification: exactInteger(placedRow?.waiting ?? 0),
-      cancelled: exactInteger(placedRow?.cancelled ?? 0),
-      collected: bucket(period, "collected"),
+      collected: bucket("collected"),
       settled,
-      deducted: bucket(period, "deducted"),
+      deducted: bucket("deducted"),
       advanceReceived,
       advanceReversed,
       returnRefunds,
@@ -248,13 +254,7 @@ async function readMoney(tx: Db, principal: Principal, range: DateRange, chart: 
       refundsPaisa: returnRefunds.amountPaisa + advanceRefunds.amountPaisa,
     };
   };
-  return {
-    period: periodOf("now", range),
-    previous: periodOf("previous", previous),
-    daily: await getDailyActivity(tx, chart),
-    chart,
-    outstanding: await getOutstanding(tx),
-  };
+  return { period: periodOf("now"), previous: periodOf("previous"), daily: await getDailyMoney(tx, chart), outstanding: await getOutstanding(tx) };
 }
 
 async function readStock(tx: Db, principal: Principal, low: number): Promise<Stock> {

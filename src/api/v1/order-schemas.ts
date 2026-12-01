@@ -1,7 +1,6 @@
 import * as z from "zod";
 import type { DeliveryZoneRow } from "@/modules/orders/delivery";
-import type { Order } from "@/modules/orders/internal";
-import type { OrderDetail } from "@/modules/orders/queries";
+import { type OrderRow, type OrderView } from "@/modules/orders/access";
 import { formatOrderNumber } from "@/modules/orders/rules";
 import { apiRegistry } from "./schemas";
 
@@ -10,10 +9,11 @@ import { apiRegistry } from "./schemas";
 
 const timestamp = z.iso.datetime().meta({ description: "UTC, ISO 8601." });
 const paisa = (description = "Integer paisa (1 BDT = 100 paisa).") => z.int().min(0).meta({ description });
+const FINANCE = "Only with `finance:read` (the Owner, since 1.8.0); absent otherwise.";
 const version = z.int().min(1).meta({ description: "Changes with every update. Send it back as `version` with the next change." });
 const orderStatus = z.enum(["pending_verification", "verification_expired", "confirmed", "cancelled", "closed"]);
 const fulfilmentStatus = z.enum(["unfulfilled", "packed", "dispatched", "delivered", "rto", "rto_received"]);
-const paymentStatus = z.enum(["unpaid", "partially_collected", "collected", "settled"]).meta({ description: "Derived from the collected, settled and deducted amounts: settled means every collected taka was settled to the Owner or recorded as kept by the courier (it can be all deducted)." });
+const paymentStatus = z.enum(["unpaid", "partially_collected", "collected", "settled"]).meta({ description: "Derived from the collected, settled and deducted amounts: settled means every collected taka was settled to the Owner or recorded as kept by the courier (it can be all deducted). Without `finance:read` (since 1.8.0) `collected` means paid in full, and settlement is not told." });
 const returnStatus = z.enum(["none", "requested", "in_progress", "resolved"]);
 const zone = z.enum(["dhaka_city", "outside_dhaka"]);
 const source = z.enum(["website", "messenger", "whatsapp", "other"]);
@@ -51,13 +51,14 @@ export const orderSchema = orderSummarySchema
     note: z.string().nullable(),
     subtotalPaisa: paisa(),
     deliveryChargePaisa: paisa("Snapshotted from the zone's configured charge at submission."),
-    codCollectedPaisa: paisa(),
-    codSettledPaisa: paisa(),
-    codDeductedPaisa: paisa("Kept by the courier from the collected COD, as the Owner recorded it (since 1.5.0)."),
-    refundedPaisa: paisa(),
-    advanceReceivedPaisa: paisa("Advance money the Owner verified as received in the store's account, net of undone verifications (since 1.7.0). A customer-submitted reference alone is never counted."),
-    advanceRefundedPaisa: paisa("Advance money paid back by hand for a cancelled order (since 1.7.0)."),
-    rtoChargePaisa: z.int().min(0).nullable(),
+    amountDuePaisa: paisa("What the customer still owes: the total less COD collected and verified advance money (since 1.8.0)."),
+    codCollectedPaisa: paisa(`Integer paisa. ${FINANCE}`).optional(),
+    codSettledPaisa: paisa(`Integer paisa. ${FINANCE}`).optional(),
+    codDeductedPaisa: paisa(`Kept by the courier from the collected COD, as the Owner recorded it (since 1.5.0). ${FINANCE}`).optional(),
+    refundedPaisa: paisa(`Integer paisa. ${FINANCE}`).optional(),
+    advanceReceivedPaisa: paisa(`Advance money the Owner verified as received in the store's account, net of undone verifications (since 1.7.0). A customer-submitted reference alone is never counted. ${FINANCE}`).optional(),
+    advanceRefundedPaisa: paisa(`Advance money paid back by hand for a cancelled order (since 1.7.0). ${FINANCE}`).optional(),
+    rtoChargePaisa: z.int().min(0).nullable().optional().meta({ description: FINANCE }),
     confirmedAt: timestamp.nullable(),
     deliveredAt: timestamp.nullable(),
     closedAt: timestamp.nullable(),
@@ -91,7 +92,7 @@ export const orderSchema = orderSummarySchema
         kind: z.enum(["return", "exchange"]),
         reason: z.enum(["size_or_preference", "wrong_or_defective"]),
         shippingPaidBy: z.enum(["customer", "business"]),
-        returnShippingCostPaisa: z.int().min(0).nullable(),
+        returnShippingCostPaisa: z.int().min(0).nullable().optional().meta({ description: FINANCE }),
         status: z.enum(["requested", "received", "approved", "rejected", "completed"]),
         note: z.string().nullable(),
         items: z.array(z.object({ orderItemId: z.uuid(), quantity: z.int().min(1) })),
@@ -122,7 +123,7 @@ export const orderSchema = orderSummarySchema
         returnId: z.uuid().nullable(),
         createdAt: timestamp,
       }),
-    ),
+    ).optional().meta({ description: FINANCE }),
     events: z.array(z.object({ id: z.int().min(1), event: z.string(), actor, createdAt: timestamp })),
     trackingLink: z.object({ createdAt: timestamp }).nullable().meta({ description: "The active link's creation time. The token itself is shown only once, when created." }),
   })
@@ -242,13 +243,13 @@ export const deliveryZoneRequest = z
 const iso = (d: Date) => d.toISOString();
 const isoOrNull = (d: Date | null) => (d ? d.toISOString() : null);
 
-export const toOrderSummaryDto = (o: Order): z.infer<typeof orderSummarySchema> => ({
+export const toOrderSummaryDto = (o: OrderRow | OrderView): z.infer<typeof orderSummarySchema> => ({
   id: o.id,
   reference: formatOrderNumber(o.number),
   source: o.source,
   orderStatus: o.orderStatus,
   fulfilmentStatus: o.fulfilmentStatus,
-  paymentStatus: o.paymentStatus,
+  paymentStatus: o.paymentStatus === "paid" ? "collected" : o.paymentStatus,
   returnStatus: o.returnStatus,
   paymentMethod: o.paymentMethod,
   customer: { name: o.customerName, phone: o.customerPhone },
@@ -260,19 +261,35 @@ export const toOrderSummaryDto = (o: Order): z.infer<typeof orderSummarySchema> 
   updatedAt: iso(o.updatedAt),
 });
 
-export const toOrderDto = (o: OrderDetail): z.infer<typeof orderSchema> => ({
+/** What this principal may see of the order (access.ts): its money only with finance:read. */
+export const toOrderDto = (o: OrderView): z.infer<typeof orderSchema> => ({
   ...toOrderSummaryDto(o),
   deliveryAddress: o.deliveryAddress,
   note: o.note,
   subtotalPaisa: o.subtotalPaisa,
   deliveryChargePaisa: o.deliveryChargePaisa,
-  codCollectedPaisa: o.codCollectedPaisa,
-  codSettledPaisa: o.codSettledPaisa,
-  codDeductedPaisa: o.codDeductedPaisa,
-  refundedPaisa: o.refundedPaisa,
-  advanceReceivedPaisa: o.advanceReceivedPaisa,
-  advanceRefundedPaisa: o.advanceRefundedPaisa,
-  rtoChargePaisa: o.rtoChargePaisa,
+  amountDuePaisa: o.amountDuePaisa,
+  ...(o.finance
+    ? {
+        codCollectedPaisa: o.finance.codCollectedPaisa,
+        codSettledPaisa: o.finance.codSettledPaisa,
+        codDeductedPaisa: o.finance.codDeductedPaisa,
+        refundedPaisa: o.finance.refundedPaisa,
+        advanceReceivedPaisa: o.finance.advanceReceivedPaisa,
+        advanceRefundedPaisa: o.finance.advanceRefundedPaisa,
+        rtoChargePaisa: o.finance.rtoChargePaisa,
+        payments: o.finance.payments.map((p) => ({
+          id: p.id,
+          kind: p.kind,
+          amountPaisa: p.amountPaisa,
+          occurredOn: p.occurredOn,
+          method: p.method,
+          reference: p.reference,
+          returnId: p.returnId,
+          createdAt: iso(p.createdAt),
+        })),
+      }
+    : {}),
   confirmedAt: isoOrNull(o.confirmedAt),
   deliveredAt: isoOrNull(o.deliveredAt),
   closedAt: isoOrNull(o.closedAt),
@@ -294,7 +311,7 @@ export const toOrderDto = (o: OrderDetail): z.infer<typeof orderSchema> => ({
     kind: r.kind,
     reason: r.reason,
     shippingPaidBy: r.shippingPaidBy,
-    returnShippingCostPaisa: r.returnShippingCostPaisa,
+    ...(o.finance ? { returnShippingCostPaisa: o.finance.returnShippingCosts[r.id] } : {}),
     status: r.status,
     note: r.note,
     items: r.items.map((i) => ({ orderItemId: i.orderItemId, quantity: i.quantity })),
@@ -310,16 +327,6 @@ export const toOrderDto = (o: OrderDetail): z.infer<typeof orderSchema> => ({
     note: q.note,
     receivedAt: iso(q.receivedAt),
     inspectedAt: isoOrNull(q.inspectedAt),
-  })),
-  payments: o.payments.map((p) => ({
-    id: p.id,
-    kind: p.kind,
-    amountPaisa: p.amountPaisa,
-    occurredOn: p.occurredOn,
-    method: p.method,
-    reference: p.reference,
-    returnId: p.returnId,
-    createdAt: iso(p.createdAt),
   })),
   events: o.events.map((e) => ({ id: e.id, event: e.event, actor: { type: e.actorType, ref: e.actorRef }, createdAt: iso(e.createdAt) })),
   trackingLink: o.trackingLink ? { createdAt: iso(o.trackingLink.createdAt) } : null,

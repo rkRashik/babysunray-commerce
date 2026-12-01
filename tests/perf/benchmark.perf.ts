@@ -186,7 +186,7 @@ it("orders: list pages, attention filter, dashboard, a year's report, guest subm
   await measure("reports.dashboard.30days", () => readDashboard(db, owner, { days: 30, low: 3 }));
   const today = new Date().toISOString().slice(0, 10);
   const yearAgo = new Date(Date.now() - 364 * 86_400_000).toISOString().slice(0, 10);
-  await measure("reports.period.365days", () => getPeriodReport(db, parseDateRange(yearAgo, today)));
+  await measure("reports.period.365days", () => getPeriodReport(db, owner, parseDateRange(yearAgo, today)));
   await explain("orders.attention", sql`select id from orders where order_status = 'verification_expired' or (order_status = 'pending_verification' and verification_expires_at <= now()) or exists (select 1 from cancellation_requests c where c.order_id = orders.id and c.status = 'open') order by created_at desc, id desc limit 26`);
 
   // One guest submission into the full catalogue (a reviewed, published product).

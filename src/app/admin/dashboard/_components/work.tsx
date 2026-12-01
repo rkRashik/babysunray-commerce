@@ -51,6 +51,7 @@ export function alerts(d: Dashboard, extra: { principal: Principal; now: Date; s
   queue("overdue", (n) => plural(n, "order past its verification deadline", "orders past their verification deadline"), (o) => `due ${relative(o.verificationExpiresAt, now)}`);
   queue("payment_to_verify", (n) => plural(n, "payment to verify", "payments to verify"), (o) => `placed ${placed(o.createdAt, now)}`);
   queue("cancellation_requests", (n) => plural(n, "cancellation request"), (o) => `placed ${placed(o.createdAt, now)}`);
+  queue("closed_unpaid", (n) => plural(n, "closed order with money still to collect", "closed orders with money still to collect"), (o) => `placed ${placed(o.createdAt, now)}`);
   queue("refund_due", (n) => plural(n, "advance refund to pay", "advance refunds to pay"), (o) => bdt(o.refundDuePaisa));
   const ret = (key: keyof Work["returns"], list: Alert[], title: (n: number) => string) => {
     const found = d.work?.returns[key];

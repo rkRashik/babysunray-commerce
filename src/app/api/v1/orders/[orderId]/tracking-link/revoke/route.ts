@@ -1,6 +1,7 @@
 import { apiPost, methodNotAllowed, parsePath } from "@/api/v1/http";
 import { orderPath, toOrderDto } from "@/api/v1/order-schemas";
 import { emptyRequest } from "@/api/v1/schemas";
+import { orderView } from "@/modules/orders/access";
 import { revokeTrackingLinkOnce } from "@/modules/orders/operations";
 
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export const POST = apiPost<{ orderId: string }, typeof emptyRequest>(
   async ({ params, idempotencyKey, db, principal }) => {
     const { orderId } = parsePath(params, orderPath);
     const { value, replayed } = await revokeTrackingLinkOnce(db, principal, idempotencyKey, { orderId });
-    return { value: toOrderDto(value), replayed };
+    return { value: toOrderDto(orderView(principal, value)), replayed };
   },
 );
 

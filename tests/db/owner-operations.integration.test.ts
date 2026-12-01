@@ -24,7 +24,7 @@ import { classifyOrderSearch, getOrderDetail, listOrders } from "../../src/modul
 import { dhakaToday } from "../../src/modules/orders/rules";
 import { readDashboard } from "../../src/modules/reports/dashboard";
 import { getPickingList } from "../../src/modules/reports/picking";
-import { getDailyActivity } from "../../src/modules/reports/trend";
+import { getDailyMoney, getDailyOrders } from "../../src/modules/reports/trend";
 import { getCodReconciliation, getPeriodReport } from "../../src/modules/reports/summary";
 import { clearAuthState, count, createTestAuth, createVerifiedOwner } from "../support/auth";
 import { createTestVariant, TEST_ACTOR } from "../support/fixtures";
@@ -101,7 +101,7 @@ describe("period report and COD reconciliation", () => {
     const a = await newSku(10);
     const b = await newSku(10);
     const range = { from: today, to: today };
-    const before = await getPeriodReport(db, range);
+    const before = await getPeriodReport(db, owner, range);
 
     const id = await dispatched([
       { sku: a.sku, quantity: 2 },
@@ -115,22 +115,22 @@ describe("period report and COD reconciliation", () => {
     const cancelled = await submit([{ sku: a.sku, quantity: 1 }], "messenger");
     await step(cancelOrderOnce, cancelled.id);
 
-    const after = await getPeriodReport(db, range);
+    const after = await getPeriodReport(db, owner, range);
     expect(after.received.total.count - before.received.total.count).toBe(2);
     expect(after.received.total.amountPaisa - before.received.total.amountPaisa).toBe(total + 85_000 + 6_000);
     expect((after.received.bySource.messenger?.count ?? 0) - (before.received.bySource.messenger?.count ?? 0)).toBe(1);
     expect((after.received.byOrderStatus.cancelled?.count ?? 0) - (before.received.byOrderStatus.cancelled?.count ?? 0)).toBe(1);
-    expect(after.money.collected.amountPaisa - before.money.collected.amountPaisa).toBe(total);
-    expect(after.money.collected.count - before.money.collected.count).toBe(2);
-    expect(after.money.settled.amountPaisa - before.money.settled.amountPaisa).toBe(50_000);
+    expect(after.finance!.money.collected.amountPaisa - before.finance!.money.collected.amountPaisa).toBe(total);
+    expect(after.finance!.money.collected.count - before.finance!.money.collected.count).toBe(2);
+    expect(after.finance!.money.settled.amountPaisa - before.finance!.money.settled.amountPaisa).toBe(50_000);
     expect(after.stock.dispatches.amountPaisa - before.stock.dispatches.amountPaisa).toBe(-3);
     // Equation: collected − settled = held by the courier; entries agree with the running totals.
-    const o = after.outstanding;
+    const o = after.finance!.outstanding;
     expect(o.reconciled).toBe(true);
     expect(o.heldByCourier.amountPaisa).toBe(o.ledger.collectedPaisa - o.ledger.settledPaisa - o.ledger.deductedPaisa);
-    expect(o.heldByCourier.amountPaisa - before.outstanding.heldByCourier.amountPaisa).toBe(total - 50_000);
+    expect(o.heldByCourier.amountPaisa - before.finance!.outstanding.heldByCourier.amountPaisa).toBe(total - 50_000);
 
-    const cod = await getCodReconciliation(db);
+    const cod = await getCodReconciliation(db, owner);
     const row = cod.rows.find((r) => r.id === id);
     expect(row).toMatchObject({ totalPaisa: total, collectedPaisa: total, settledPaisa: 50_000, awaitingCollectionPaisa: 0, heldByCourierPaisa: total - 50_000 });
     expect(JSON.stringify(cod.rows)).not.toContain(CUSTOMER.customerPhone);
@@ -143,8 +143,8 @@ describe("period report and COD reconciliation", () => {
     // 31 Jan 2031 23:59:59.999 and 1 Feb 2031 00:00:00.000 in Dhaka (test database only).
     await pool.query("update orders set created_at = '2031-01-31T17:59:59.999Z' where id = $1", [lastOfJanuary.id]);
     await pool.query("update orders set created_at = '2031-01-31T18:00:00.000Z' where id = $1", [firstOfFebruary.id]);
-    const january = await getPeriodReport(db, { from: "2031-01-01", to: "2031-01-31" });
-    const february = await getPeriodReport(db, { from: "2031-02-01", to: "2031-02-28" });
+    const january = await getPeriodReport(db, owner, { from: "2031-01-01", to: "2031-01-31" });
+    const february = await getPeriodReport(db, owner, { from: "2031-02-01", to: "2031-02-28" });
     expect(january.received.total.count).toBe(1);
     expect(february.received.total.count).toBe(1);
     const filtered = validateExport({ dataset: "orders", format: "json", filters: { from: "2031-01-31", to: "2031-01-31" } });
@@ -156,7 +156,11 @@ describe("dashboard daily activity", () => {
   it("counts orders by Dhaka day, money only once the courier settled it, and fills empty days with zero", async () => {
     const s = await newSku(10);
     const range = { from: "2025-03-01", to: "2025-03-03" };
-    const before = await getDailyActivity(db, range);
+    const read = async () => {
+      const money = await getDailyMoney(db, range);
+      return (await getDailyOrders(db, range)).map((d, i) => ({ ...d, ...money[i] }));
+    };
+    const before = await read();
     const order = await submit([{ sku: s.sku, quantity: 1 }]);
     // 1 March 2025 23:30 in Dhaka (test database only).
     await pool.query("update orders set created_at = '2025-03-01T17:30:00Z' where id = $1", [order.id]);
@@ -167,7 +171,7 @@ describe("dashboard daily activity", () => {
     // Collected by the courier on 2 March, settled to the business on 3 March: only the settlement is the business's money.
     await recordPaymentOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), kind: "collected", amountPaisa: total, occurredOn: "2025-03-02" });
     await recordPaymentOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), kind: "settled", amountPaisa: total - 1_000, occurredOn: "2025-03-03" });
-    const after = await getDailyActivity(db, range);
+    const after = await read();
     expect(after.map((d) => d.date)).toEqual(["2025-03-01", "2025-03-02", "2025-03-03"]);
     expect(after[0].ordersPlaced - before[0].ordersPlaced).toBe(1);
     expect(after[0].orderValuePaisa - before[0].orderValuePaisa).toBe(total);

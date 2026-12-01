@@ -10,9 +10,9 @@ export type TrendDay = {
   day: string;
   weekday: string;
   orders: number;
-  settled: number;
-  advance: number;
-  text: { orderValue: string; settled: string; advance: string; received: string; refunds: string };
+  orderValue: string;
+  /** Null where money was not read (finance:read). */
+  money: { settled: number; advance: number; text: { settled: string; advance: string; received: string; refunds: string } } | null;
 };
 
 type Measure = "money" | "orders";
@@ -34,8 +34,29 @@ const compactTaka = (paisa: number) => {
  * in its tooltip (pointer, or the arrow keys once the chart has the focus) and all of them in the table under the chart.
  */
 export function TrendChart({ days, note }: { days: TrendDay[]; note?: string }) {
-  const [measure, setMeasure] = useState<Measure>("money");
-  const empty = measure === "money" ? days.every((d) => d.settled === 0 && d.advance === 0) : days.every((d) => d.orders === 0);
+  const hasMoney = days.some((d) => d.money);
+  const [measure, setMeasure] = useState<Measure>(hasMoney ? "money" : "orders");
+  const empty = measure === "money" ? days.every((d) => !d.money || (d.money.settled === 0 && d.money.advance === 0)) : days.every((d) => d.orders === 0);
+  const plot = (key: Measure) => (
+    <div className="absolute inset-0">
+      {empty ? (
+        <p className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">{key === "money" ? "No money received in these days" : "No orders placed in these days"}</p>
+      ) : (
+        <Plot days={days} measure={key} />
+      )}
+    </div>
+  );
+  // One measure: nothing to switch.
+  if (!hasMoney)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="chart-orders">
+        <p className="flex flex-wrap items-center justify-between gap-x-4 text-sm font-medium">
+          Orders placed per day
+          {note ? <span className="text-xs font-normal text-muted-foreground">{note}</span> : null}
+        </p>
+        <div className="relative min-h-52 w-full flex-1">{plot("orders")}</div>
+      </div>
+    );
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={`chart-${measure}`}>
       <Tabs value={measure} onValueChange={(v) => setMeasure(v as Measure)} className="flex min-h-0 flex-1 flex-col gap-3">
@@ -58,15 +79,7 @@ export function TrendChart({ days, note }: { days: TrendDay[]; note?: string }) 
         </div>
         {(["money", "orders"] as const).map((key) => (
           <TabsContent key={key} value={key} forceMount hidden={key !== measure} className="relative min-h-52 w-full flex-1">
-            {key === measure ? (
-              <div className="absolute inset-0">
-                {empty ? (
-                  <p className="flex h-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">{measure === "money" ? "No money received in these days" : "No orders placed in these days"}</p>
-                ) : (
-                  <Plot days={days} measure={key} />
-                )}
-              </div>
-            ) : null}
+            {key === measure ? plot(key) : null}
           </TabsContent>
         ))}
       </Tabs>
@@ -92,16 +105,16 @@ function Plot({ days, measure }: { days: TrendDay[]; measure: Measure }) {
             return (
               <div className="min-w-44 rounded-lg border bg-card px-3 py-2 text-xs shadow-pop">
                 <p className="font-semibold">{d.weekday}</p>
-                {money ? (
+                {money && d.money ? (
                   <dl className="mt-1 space-y-0.5 tabular-nums">
-                    <Line term={SERIES.settled.label} value={d.text.settled} colour={SERIES.settled.colour} />
-                    <Line term={SERIES.advance.label} value={d.text.advance} colour={SERIES.advance.colour} />
-                    <Line term="Money received" value={d.text.received} strong />
+                    <Line term={SERIES.settled.label} value={d.money.text.settled} colour={SERIES.settled.colour} />
+                    <Line term={SERIES.advance.label} value={d.money.text.advance} colour={SERIES.advance.colour} />
+                    <Line term="Money received" value={d.money.text.received} strong />
                   </dl>
                 ) : (
                   <dl className="mt-1 space-y-0.5 tabular-nums">
                     <Line term="Orders placed" value={String(d.orders)} strong />
-                    <Line term="Order value" value={d.text.orderValue} />
+                    <Line term="Order value" value={d.orderValue} />
                   </dl>
                 )}
               </div>
@@ -110,8 +123,8 @@ function Plot({ days, measure }: { days: TrendDay[]; measure: Measure }) {
         />
         {money ? (
           <>
-            <Bar dataKey="settled" name={SERIES.settled.label} stackId="received" fill={SERIES.settled.colour} stroke="var(--card)" strokeWidth={1} radius={[2, 2, 0, 0]} maxBarSize={40} isAnimationActive={false} />
-            <Bar dataKey="advance" name={SERIES.advance.label} stackId="received" fill={SERIES.advance.colour} stroke="var(--card)" strokeWidth={1} radius={[3, 3, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+            <Bar dataKey="money.settled" name={SERIES.settled.label} stackId="received" fill={SERIES.settled.colour} stroke="var(--card)" strokeWidth={1} radius={[2, 2, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+            <Bar dataKey="money.advance" name={SERIES.advance.label} stackId="received" fill={SERIES.advance.colour} stroke="var(--card)" strokeWidth={1} radius={[3, 3, 0, 0]} maxBarSize={40} isAnimationActive={false} />
           </>
         ) : (
           <Bar dataKey="orders" name="Orders placed" fill="var(--chart-1)" radius={[3, 3, 0, 0]} maxBarSize={40} isAnimationActive={false} />

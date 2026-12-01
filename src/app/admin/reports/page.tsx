@@ -4,6 +4,8 @@ import Link from "next/link";
 import { getDb } from "@/db/client";
 import { dhakaToday } from "@/modules/orders/rules";
 import type { DateRange } from "@/modules/reports/dates";
+import { seesFinance } from "@/modules/orders/access";
+import type { Principal } from "@/modules/auth/principal";
 import { COD_LIST_LIMIT, getCodReconciliation, getPeriodReport } from "@/modules/reports/summary";
 import { RefreshButton } from "../_components/refresh-button";
 import { PageSkeleton } from "../_components/skeleton";
@@ -29,20 +31,23 @@ const dateText = (date: string) => day.format(new Date(`${date}T00:00:00Z`));
 // Period report and COD reconciliation. Dates are Bangladesh calendar dates, both included; they are in the URL
 // (no personal data), so a refresh or a printed copy shows the same figures.
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin("reports:read");
+  const principal = await requireAdmin("reports:read");
+  const finance = seesFinance(principal);
   const query = await searchParams;
   const { range, error } = readRange(query);
   const presets = rangePresets(dhakaToday());
   const tab: Tab = TABS.find((t) => t.id === query.tab)?.id ?? "orders";
+  // The COD tab is money only: refused by its address too, and nothing of it is read (ADR-0014).
+  if (tab === "cod") await requireAdmin("finance:read");
 
   return (
     <AdminShell
       title="Reports"
-      description="Orders, money, stock and costs for the dates you choose, and the COD reconciliation with your couriers."
+      description={finance ? "Orders, money, stock and costs for the dates you choose, and the COD reconciliation with your couriers." : "Orders, fulfilment and stock for the dates you choose."}
       current="reports"
       wide
       actions={
-        range ? (
+        range && finance ? (
           <Link href={`/admin/print/cod?from=${range.from}&to=${range.to}`} className="of-btn of-btn-line">
             <Printer aria-hidden="true" size={18} />
             Printable reconciliation
@@ -94,19 +99,20 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       ) : null}
 
       <Suspense fallback={<PageSkeleton cards={5} />}>
-        <ReportBody range={range} tab={tab} />
+        <ReportBody principal={principal} range={range} tab={tab} />
       </Suspense>
     </AdminShell>
   );
 }
 
-async function ReportBody({ range, tab }: { range: DateRange | null; tab: Tab }) {
+async function ReportBody({ principal, range, tab }: { principal: Principal; range: DateRange | null; tab: Tab }) {
   const db = getDb();
-  const [report, cod] = await Promise.all([range ? getPeriodReport(db, range) : null, getCodReconciliation(db)]);
+  const [report, cod] = await Promise.all([range ? getPeriodReport(db, principal, range) : null, seesFinance(principal) ? getCodReconciliation(db, principal) : null]);
+  const f = report?.finance ?? null;
   const tabHref = (id: Tab) => `/admin/reports?from=${range?.from ?? ""}&to=${range?.to ?? ""}&tab=${id}`;
   return (
     <>
-      {!cod.outstanding.reconciled ? (
+      {cod && !cod.outstanding.reconciled ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
           The COD payment entries and the orders&apos; running totals disagree. Do not rely on COD figures until this is looked into. Details are under COD &amp; reconciliation.
         </p>
@@ -120,12 +126,13 @@ async function ReportBody({ range, tab }: { range: DateRange | null; tab: Tab })
             </p>
             <RefreshButton />
           </div>
-          <KpiTiles r={report} />
+          <KpiTiles r={report} f={f} />
           <details className="text-sm">
             <summary className="cursor-pointer py-3 font-semibold lg:py-1">What these words mean</summary>
             <dl className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-[12rem_1fr]" data-testid="report-glossary">
               <dt className="font-semibold">Order value</dt>
               <dd className="text-gray-700">The total of orders placed, whatever happened to them later. It is not sales, revenue or profit.</dd>
+              {f ? <>
               <dt className="font-semibold">Expected COD</dt>
               <dd className="text-gray-700">The cash a confirmed order would bring if it is delivered and paid, less what is already paid. Expected is not money. It is not certain either: an order can be cancelled, refused or come back.</dd>
               <dt className="font-semibold">To collect</dt>
@@ -138,29 +145,30 @@ async function ReportBody({ range, tab }: { range: DateRange | null; tab: Tab })
               <dd className="text-gray-700">Fees or deductions you recorded from the courier&apos;s statements.</dd>
               <dt className="font-semibold">Refunded</dt>
               <dd className="text-gray-700">Money you paid back to customers, for returns or for advance payments on cancelled or returned orders. It is not taken off the money received.</dd>
+              </> : null}
             </dl>
           </details>
           <ScrollArea label="Report section tabs" fade>
           <nav aria-label="Report sections">
             <ul className="flex gap-1 border-b border-gray-300">
-              {TABS.map((t) => (
+              {TABS.filter((t) => cod || t.id !== "cod").map((t) => (
                 <li key={t.id} className="shrink-0">
                   <Link href={tabHref(t.id)} aria-current={t.id === tab ? "page" : undefined} className="of-ltab no-underline">
                     <span className="sm:hidden">{t.short}</span>
-                    <span className="hidden sm:inline">{t.label}</span>
+                    <span className="hidden sm:inline">{t.id === "inventory" && !cod ? "Inventory" : t.label}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           </nav>
           </ScrollArea>
-          {tab === "orders" ? <OrdersSection r={report} charts /> : null}
-          {tab === "cod" ? <CodMoneySection r={report} /> : null}
-          {tab === "inventory" ? <CostsStockSection r={report} /> : null}
+          {tab === "orders" ? <OrdersSection r={report} f={f} charts /> : null}
+          {tab === "cod" && f ? <CodMoneySection f={f} /> : null}
+          {tab === "inventory" ? <CostsStockSection r={report} f={f} /> : null}
         </Section>
       ) : null}
 
-      {tab === "cod" || !report ? (
+      {cod && (tab === "cod" || !report) ? (
         <Section title="COD reconciliation">
           <p className="text-sm text-gray-700">
             Every order with COD money still open, whatever its date. Delivered is not collected, and collected by the courier is not yet received by you. Figures as

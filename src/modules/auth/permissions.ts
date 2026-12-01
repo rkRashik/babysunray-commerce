@@ -21,8 +21,12 @@ export const PERMISSIONS = [
   // mistaken verification, and cancelling an order that holds verified money.
   "payments:verify",
   "settings:write",
-  // Dashboard, reports and printed summaries (no customer contact details).
+  // Operational reporting: orders (counts and order value), fulfilment, stock, and the dashboard's same figures. No money
+  // that was received, settled, refunded or is held: that is finance:read.
   "reports:read",
+  // Sensitive money figures, Owner only (ADR-0014): received, settled, deducted, refunded and held amounts, payment records
+  // and advance references, the COD reconciliation, RTO and return-shipping costs, and the lists of orders by them.
+  "finance:read",
   // Exports may hold customer personal data (requirement D-6): a permission of its own, audited per request.
   "exports:create",
   // The private storefront preview (draft products, cart and checkout simulation). Never granted to anonymous
@@ -58,7 +62,7 @@ export const isStaffRole = (value: unknown): value is StaffRole => typeof value 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
   // Runs the store day to day: catalogue, stock (including adjustments and applying counts), everyday orders, reports.
-  // No money recording or verification, publishing, policies, settings, exports, staff or launch work.
+  // No money recording, verification or detailed money figures, publishing, policies, settings, exports, staff or launch work.
   manager: ["catalog:read", "catalog:write", "catalog:review", "stock:read", "stock:receive", "stock:count", "stock:adjust", "orders:read", "orders:write", "reports:read", "storefront:preview"],
   // Customer orders from verification to delivery. Reads products and stock to answer customers; changes neither.
   orders: ["catalog:read", "stock:read", "orders:read", "orders:write"],
@@ -84,14 +88,14 @@ export const ROLE_INFO: Record<Role, { label: string; summary: string; can: stri
   manager: {
     label: "Store Manager",
     summary: "Runs the store day to day.",
-    can: ["Products, photos, variants and product reviews", "Receive stock, count it and apply counts or adjustments", "Handle orders from verification to delivery", "See the dashboard and reports"],
-    cannot: ["Record or verify money, refunds or return decisions", "Publish products or policies", "Change store settings or payment methods", "Manage staff, exports or launch work"],
+    can: ["Products, photos, variants and product reviews", "Receive stock, count it and apply counts or adjustments", "Handle orders from verification to delivery", "See order, fulfilment and stock reports"],
+    cannot: ["See settlements, advance payments, refunds or the COD reconciliation", "Record or verify money, refunds or return decisions", "Publish products or policies", "Change store settings or payment methods", "Manage staff, exports or launch work"],
   },
   orders: {
     label: "Orders Staff",
     summary: "Handles customer orders.",
     can: ["See orders and the customer details needed to deliver them", "Create assisted orders, verify, pack, dispatch and record delivery", "Cancel unpaid orders and record return requests", "Look up products and stock"],
-    cannot: ["Mark money received, verify payments or record refunds", "Change products, prices or stock", "Change settings or manage staff"],
+    cannot: ["See settlements, payment records, refunds or reports", "Mark money received, verify payments or record refunds", "Change products, prices or stock", "Change settings or manage staff"],
   },
   catalogue: {
     label: "Catalogue Staff",

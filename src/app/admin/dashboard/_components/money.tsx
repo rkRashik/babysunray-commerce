@@ -1,7 +1,7 @@
 import { Info } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import type { Money, PeriodMoney } from "@/modules/reports/dashboard";
+import type { Activity, Money, PeriodMoney } from "@/modules/reports/dashboard";
 import { bdt } from "../../orders/_components/labels";
 import { Panel, PanelLink, plural } from "./panel";
 import { TrendChart, type TrendDay } from "./trend-chart";
@@ -56,24 +56,28 @@ function Figure({ term, value, note, testId, lead = false }: { term: string; val
 /** The same figure in the period before, as a figure: no percentage, which says nothing over a small or empty base. */
 const before = (value: string, entries: number, range: RangeKey) => `${entries ? value : "None"} ${RANGES[range].before}`;
 
-export function Business({ money, range, className }: { money: Money; range: RangeKey; className?: string }) {
-  const { period: p, previous } = money;
-  const days: TrendDay[] = money.daily.map((x) => ({
-    date: x.date,
-    day: dayShort.format(utc(x.date)),
-    weekday: dayLong.format(utc(x.date)),
-    orders: x.ordersPlaced,
-    settled: x.settledPaisa,
-    advance: x.advancePaisa,
-    text: { orderValue: bdt(x.orderValuePaisa), settled: bdt(x.settledPaisa), advance: bdt(x.advancePaisa), received: bdt(x.receivedPaisa), refunds: bdt(x.refundsPaisa) },
-  }));
-  const caption = `Orders and money per day, ${dayLong.format(utc(money.chart.from))} to ${dayLong.format(utc(money.chart.to))}`;
+/** Orders placed for whoever has reports; the money beside them only where it was read (finance:read). */
+export function Business({ activity, money, range, className }: { activity: Activity; money: Money | null; range: RangeKey; className?: string }) {
+  const { period: p, previous } = activity;
+  const days: TrendDay[] = activity.daily.map((x, i) => {
+    const m = money?.daily[i];
+    return {
+      date: x.date,
+      day: dayShort.format(utc(x.date)),
+      weekday: dayLong.format(utc(x.date)),
+      orders: x.ordersPlaced,
+      orderValue: bdt(x.orderValuePaisa),
+      money: m ? { settled: m.settledPaisa, advance: m.advancePaisa, text: { settled: bdt(m.settledPaisa), advance: bdt(m.advancePaisa), received: bdt(m.receivedPaisa), refunds: bdt(m.refundsPaisa) } } : null,
+    };
+  });
+  const caption = `${money ? "Orders and money" : "Orders"} per day, ${dayLong.format(utc(activity.chart.from))} to ${dayLong.format(utc(activity.chart.to))}`;
   return (
     <Panel id="business" title={`Business, ${RANGES[range].words}`} aside={<RangeSwitch range={range} />} className={className}>
       <div className="flex flex-1 flex-col gap-5 px-5 pb-4" data-testid="business-summary">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-8">
-          <Figure lead term="Money received" value={bdt(p.receivedPaisa)} note={before(bdt(previous.receivedPaisa), previous.settled.count + previous.advanceReceived.count + previous.advanceReversed.count, range)} testId="metric-received" />
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[minmax(max-content,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-8">
+          {money ? <Figure lead term="Money received" value={bdt(money.period.receivedPaisa)} note={before(bdt(money.previous.receivedPaisa), money.previous.settled.count + money.previous.advanceReceived.count + money.previous.advanceReversed.count, range)} testId="metric-received" /> : null}
           <Figure
+            lead={!money}
             term="Orders placed"
             value={String(p.orders.count)}
             note={
@@ -84,13 +88,13 @@ export function Business({ money, range, className }: { money: Money; range: Ran
             }
             testId="metric-orders"
           />
-          <Figure term="Refunds paid" value={bdt(p.refundsPaisa)} note={p.refundsPaisa ? `Returns ${bdt(p.returnRefunds.amountPaisa)}, advances ${bdt(p.advanceRefunds.amountPaisa)}. Not taken off money received` : "None recorded"} testId="metric-refunds" />
+          {money ? <Figure term="Refunds paid" value={bdt(money.period.refundsPaisa)} note={money.period.refundsPaisa ? `Returns ${bdt(money.period.returnRefunds.amountPaisa)}, advances ${bdt(money.period.advanceRefunds.amountPaisa)}. Not taken off money received` : "None recorded"} testId="metric-refunds" /> : null}
         </dl>
-        <Received p={p} />
+        {money ? <Received p={money.period} /> : null}
         <TrendChart days={days} note={range === "today" ? "Last 7 days, today last" : undefined} />
         <div className="-mx-5 mt-auto -mb-4 flex flex-wrap items-start gap-x-6 border-t px-5 py-2">
           <Figures days={days} caption={caption} />
-          <Meanings cancelled={p.cancelled} awaiting={p.awaitingVerification} />
+          <Meanings cancelled={p.cancelled} awaiting={p.awaitingVerification} money={money !== null} />
           <span aria-hidden="true" className="flex-1" />
           <span className="inline-flex min-h-11 items-center lg:min-h-8">
             <PanelLink href={`/admin/reports?from=${p.range.from}&to=${p.range.to}`} label="Full report" />
@@ -130,6 +134,7 @@ function Received({ p }: { p: PeriodMoney }) {
 }
 
 function Figures({ days, caption }: { days: TrendDay[]; caption: string }) {
+  const money = days.some((d) => d.money);
   return (
     <details className="min-w-0 text-sm open:order-last open:basis-full">
       <summary className="inline-flex min-h-11 cursor-pointer items-center text-muted-foreground hover:text-foreground lg:min-h-8">Show the figures</summary>
@@ -138,7 +143,7 @@ function Figures({ days, caption }: { days: TrendDay[]; caption: string }) {
           <caption className="sr-only">{caption}</caption>
           <thead className="sticky top-0 bg-muted text-muted-foreground">
             <tr>
-              {["Day", "Orders placed", "Order value", "COD settled", "Verified advance", "Money received", "Refunds paid"].map((h, i) => (
+              {["Day", "Orders placed", "Order value", ...(money ? ["COD settled", "Verified advance", "Money received", "Refunds paid"] : [])].map((h, i) => (
                 <th key={h} scope="col" className={`px-3 py-2 font-semibold whitespace-nowrap ${i ? "text-right" : "text-left"}`}>
                   {h}
                 </th>
@@ -151,7 +156,7 @@ function Figures({ days, caption }: { days: TrendDay[]; caption: string }) {
                 <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap">
                   {d.weekday}
                 </th>
-                {[String(d.orders), d.text.orderValue, d.text.settled, d.text.advance, d.text.received, d.text.refunds].map((v, i) => (
+                {[String(d.orders), d.orderValue, ...(d.money ? [d.money.text.settled, d.money.text.advance, d.money.text.received, d.money.text.refunds] : [])].map((v, i) => (
                   <td key={i} className="px-3 py-1.5 text-right whitespace-nowrap">
                     {v}
                   </td>
@@ -165,14 +170,14 @@ function Figures({ days, caption }: { days: TrendDay[]; caption: string }) {
   );
 }
 
-function Meanings({ cancelled, awaiting }: { cancelled: number; awaiting: number }) {
-  const words: [string, string][] = [
+function Meanings({ cancelled, awaiting, money }: { cancelled: number; awaiting: number; money: boolean }) {
+  const words = ([
     ["Money received", "COD the couriers settled plus verified advance payments, less verifications undone, by the date recorded for each. COD a courier has collected and not settled is not in it."],
     ["Orders placed", `Counted on the Dhaka day the customer ordered, whatever happened later (of these, ${awaiting} still to verify and ${cancelled} cancelled now). Order value is not money received.`],
     ["Expected, not received", "What is still to be paid on confirmed orders (their totals less what is collected or paid in advance), plus what couriers hold. It is not income: an order can be cancelled, refused or come back. Only the amount held by couriers has been paid by customers."],
     ["Refunds paid", "Return and advance refunds recorded as paid. They stand on their own and are not taken off money received."],
     ["Not shown", "Profit, because no cost of goods is recorded, and conversion, because visitors are not counted."],
-  ];
+  ] as [string, string][]).filter(([term]) => money || term === "Orders placed");
   return (
     <details className="min-w-0 text-sm open:order-last open:basis-full">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-muted-foreground hover:text-foreground lg:min-h-8 [&::-webkit-details-marker]:hidden">
@@ -228,7 +233,7 @@ export function MoneyPosition({ money, className }: { money: Money; className?: 
                 <span aria-hidden="true" className="mt-1.5 size-2.5 shrink-0 self-start rounded-[3px]" style={{ background: x.colour }} />
                 <span className="min-w-0 flex-1">
                   {x.term}
-                  <span className="block text-xs text-muted-foreground">{x.b.count ? `${x.b.count} ${plural(x.b.count, "order")}${x.if ? `, ${x.if}` : ""}` : "None"}</span>
+                  <span className="block text-xs text-muted-foreground">{x.b.count ? `${x.b.count} ${plural(x.b.count, "order")}${x.key === "collect" && out.closedToCollect.count ? `, ${out.closedToCollect.count} already closed` : ""}${x.if ? `, ${x.if}` : ""}` : "None"}</span>
                 </span>
                 <span className="font-semibold whitespace-nowrap tabular-nums" data-testid={`outstanding-${x.key}`}>
                   {bdt(x.b.amountPaisa)}

@@ -7,9 +7,8 @@ import { DomainError } from "@/modules/domain-error";
 import { formatPaisa } from "@/modules/money";
 import { type Permission, roleHasPermission } from "@/modules/auth/permissions";
 import { userNames } from "@/modules/auth/staff";
-import { referencesOnOtherOrders } from "@/modules/orders/advance";
-import { getOrderDetail, type OrderDetail } from "@/modules/orders/queries";
-import { advanceRefundDue, allowedActions, amountDue, dhakaToday, formatOrderNumber, type OrderAction, refundableAdvance, returnWindowEnd, verificationOverdue, ZONE_LABELS } from "@/modules/orders/rules";
+import { duplicateReferences, type OrderView, readOrder } from "@/modules/orders/access";
+import { dhakaToday, formatOrderNumber, type OrderAction, returnWindowEnd, verificationOverdue, ZONE_LABELS } from "@/modules/orders/rules";
 import { MANUAL_METHODS, METHOD_LABELS } from "@/modules/settings/payments";
 import { ActionForm, Choice, Field } from "../../_components/action-form";
 import { CopyButton } from "../../_components/copy-button";
@@ -61,7 +60,7 @@ const ADVANCE_STATES: Record<string, string> = { submitted: "Awaiting your check
  * (packed needs a confirmed order, dispatch needs packed, delivery needs dispatch; rules.ts), so a step shown done
  * was recorded. Cancelled and expired orders show no strip: the status alone cannot say whether they were verified.
  */
-function OrderProgress({ order }: { order: OrderDetail }) {
+function OrderProgress({ order }: { order: OrderView }) {
   if (order.orderStatus !== "pending_verification" && order.orderStatus !== "confirmed" && order.orderStatus !== "closed") return null;
   const f = order.fulfilmentStatus;
   const returned = f === "rto" || f === "rto_received";
@@ -96,9 +95,9 @@ function OrderProgress({ order }: { order: OrderDetail }) {
   );
 }
 
-const openReturn = (o: OrderDetail) => o.returns.find((r) => r.status === "requested" || r.status === "received" || r.status === "approved");
+const openReturn = (o: OrderView) => o.returns.find((r) => r.status === "requested" || r.status === "received" || r.status === "approved");
 
-const PAYMENT_KINDS: Record<OrderDetail["payments"][number]["kind"], string> = {
+const PAYMENT_KINDS: Record<NonNullable<OrderView["finance"]>["payments"][number]["kind"], string> = {
   collected: "Courier collected",
   settled: "Settled",
   deducted: "Kept by courier",
@@ -114,37 +113,28 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const can = (permission: Permission) => roleHasPermission(principal.role, permission);
   const { orderId } = await params;
   const { done } = await searchParams;
-  const order = await getOrderDetail(getDb(), orderId).catch((error: unknown) => {
+  const order = await readOrder(getDb(), principal, orderId).catch((error: unknown) => {
     if (error instanceof DomainError && (error.code === "ORDER_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
     throw error;
   });
   const now = new Date();
-  const state = {
-    ...order,
-    openCancellationRequest: order.cancellationRequests.some((r) => r.status === "open"),
-    openReturn: Boolean(openReturn(order)),
-    awaitingInspection: order.quarantine.some((q) => q.status === "awaiting_inspection"),
-  };
-  const allowed = allowedActions(state, now);
+  // The order's money, or null for a role without finance:read (access.ts): such a role gets what is still due and no more.
+  const { allowed, finance } = order;
   // Independent reads, side by side (each is a round trip to the database).
   const [names, duplicates] = await Promise.all([
     userNames(getDb(), order.events.map((e) => e.actorUserId ?? "")),
-    order.advancePayments.some((a) => a.status === "submitted") ? referencesOnOtherOrders(getDb(), order.id) : Promise.resolve(new Set<string>()),
+    order.referenceWaiting ? duplicateReferences(getDb(), principal, order.id) : Promise.resolve(new Set<string>()),
   ]);
-  const due = amountDue(order);
-  const refundDue = advanceRefundDue(order) ? refundableAdvance(order) : 0;
-  const paidCancel = order.advanceReceivedPaisa - order.advanceRefundedPaisa > 0;
+  const due = order.amountDuePaisa;
+  const refundDue = finance?.refundDuePaisa ?? 0;
+  const paidCancel = order.holdsAdvance;
   const ref = { orderId: order.id, version: String(order.version) };
   const overdue = verificationOverdue(order, now);
   const request = order.cancellationRequests.find((r) => r.status === "open");
   const current = openReturn(order);
   const itemBy = new Map(order.items.map((i) => [i.id, i]));
   const reservedBy = new Map(order.reservations.filter((r) => r.status === "active").map((r) => [r.variantId, r.quantity]));
-  const unsettled = order.codCollectedPaisa - order.codSettledPaisa - order.codDeductedPaisa;
-  // Money received from the customer (COD collected plus verified advance) not yet refunded.
-  const received = order.codCollectedPaisa + order.advanceReceivedPaisa - order.refundedPaisa - order.advanceRefundedPaisa;
-  const receivable = order.totalPaisa - order.codCollectedPaisa - order.advanceReceivedPaisa;
-  const toCollect = order.fulfilmentStatus === "dispatched" || order.fulfilmentStatus === "delivered" ? receivable : 0;
+  const toCollect = order.toCollectPaisa;
   const today = dhakaToday(now);
   const windowEnd = order.deliveredAt ? returnWindowEnd(order.deliveredAt) : null;
   const steps = can("orders:write") ? BUTTONS.filter((b) => allowed.has(b.action) && (b.action !== "cancel" || !paidCancel || can("payments:verify"))) : [];
@@ -232,7 +222,17 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {(order.fulfilmentStatus === "delivered" || order.fulfilmentStatus === "rto_received") && order.orderStatus === "confirmed" && !allowed.has("close") ? (
             <p className="text-sm text-gray-700" data-testid="close-hint">
               {windowEnd && now.getTime() <= windowEnd.getTime() ? `Can be closed after ${formatTime(windowEnd)}, when the 7-day return window has ended. ` : null}
-              Closing needs every collected amount settled or recorded as kept by the courier, no open return and nothing awaiting inspection.
+              {order.fulfilmentStatus === "delivered" && due > 0 ? <strong>{bdt(due)} is still to collect, so this order stays open. </strong> : null}
+              Closing a delivered order needs the full amount collected or verified in advance, every collected amount settled or recorded as kept by the courier, no open return and nothing awaiting
+              inspection.
+            </p>
+          ) : null}
+          {order.orderStatus === "closed" && toCollect > 0 ? (
+            <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950" data-testid="closed-unpaid">
+              <strong>Closed with {bdt(toCollect)} still to collect.</strong> Closing did not collect it.{" "}
+              {can("payments:record")
+                ? `Check the courier's statement or your account. If the money arrived, record it under ${order.paymentMethod === "cod" ? "Cash on delivery" : "Manual payment or Cash on delivery"} with the date it arrived; then record its settlement. If it did not, leave it: it stays listed until it is resolved.`
+                : "Only the Owner can record money for it."}
             </p>
           ) : null}
           {steps.some((b) => b.secondary) ? (
@@ -393,14 +393,20 @@ export default async function OrderPage({ params, searchParams }: Props) {
           <Section title="Manual payment">
             <div className="space-y-3" data-testid="manual-payment">
               <p className="text-sm">
-                The customer chose to pay in advance by <strong>{METHOD_LABELS[order.paymentMethod].en}</strong>. A transaction ID from the customer proves nothing by itself: check your{" "}
-                {METHOD_LABELS[order.paymentMethod].en} account, then verify only the money that really arrived.
+                The customer chose to pay in advance by <strong>{METHOD_LABELS[order.paymentMethod].en}</strong>.{" "}
+                {finance
+                  ? `A transaction ID from the customer proves nothing by itself: check your ${METHOD_LABELS[order.paymentMethod].en} account, then verify only the money that really arrived.`
+                  : order.referenceWaiting
+                    ? "The customer sent a transaction ID; it waits for the Owner's check."
+                    : due > 0
+                      ? "The Owner verifies the money when it arrives."
+                      : "The Owner verified the full amount."}
               </p>
               <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <Stat term="Order total" value={bdt(order.totalPaisa)} note="What the customer should pay in advance." />
-                <Stat term="Verified as received" value={bdt(order.advanceReceivedPaisa)} note="Only what you checked in your account." tone={order.advanceReceivedPaisa > 0 ? "ok" : undefined} testId="advance-received" />
+                {finance ? <Stat term="Verified as received" value={bdt(finance.advanceReceivedPaisa)} note="Only what you checked in your account." tone={finance.advanceReceivedPaisa > 0 ? "ok" : undefined} testId="advance-received" /> : null}
                 <Stat term="Still due" value={bdt(due)} note={due > 0 ? toCollect > 0 ? "Not paid. The courier may collect it." : "Not paid yet. Dispatched only once paid in full." : "Nothing more to pay."} tone={due > 0 ? "wait" : "ok"} testId="advance-due" />
-                <Stat term="Refunded" value={bdt(order.advanceRefundedPaisa)} note="Advance money paid back by hand." testId="advance-refunded" />
+                {finance ? <Stat term="Refunded" value={bdt(finance.advanceRefundedPaisa)} note="Advance money paid back by hand." testId="advance-refunded" /> : null}
               </dl>
               {refundDue > 0 ? (
                 <p role="status" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-900" data-testid="refund-due">
@@ -408,9 +414,9 @@ export default async function OrderPage({ params, searchParams }: Props) {
                   back by hand, then record the refund below. Nothing is refunded automatically.{order.orderStatus === "confirmed" ? " The order can be closed once the refund is recorded." : ""}
                 </p>
               ) : null}
-              {order.advancePayments.length ? (
+              {!finance ? null : finance.advancePayments.length ? (
                 <ul className="space-y-3" aria-label="Payment references">
-                  {order.advancePayments.map((a) => (
+                  {finance.advancePayments.map((a) => (
                     <li key={a.id} className="space-y-2 rounded-xl border border-gray-200 p-3 text-sm" data-testid="advance-reference" data-status={a.status}>
                       <p className="flex flex-wrap items-center justify-between gap-2">
                         <span>
@@ -491,33 +497,39 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <Section title="Cash on delivery">
           <div className="space-y-3" data-testid="cod">
             <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <Stat
-                term="Expected"
-                value={bdt(order.totalPaisa - order.advanceReceivedPaisa)}
-                note={order.advanceReceivedPaisa ? "The order total less the verified advance payment. Not money received." : "The order total the courier should collect. Not money received."}
-              />
-              <Stat term="Collected by courier" value={bdt(order.codCollectedPaisa)} note="Everything the courier has taken from the customer so far." />
-              <Stat term="Settled to you" value={bdt(order.codSettledPaisa)} note="Paid to you by the courier." tone={order.codSettledPaisa > 0 ? "ok" : undefined} />
-              <Stat term="Still to collect" value={bdt(toCollect)} note="Not yet collected from the customer." tone={toCollect > 0 ? "wait" : undefined} />
+              {finance ? (
+                <>
+                  <Stat
+                    term="Expected"
+                    value={bdt(order.totalPaisa - finance.advanceReceivedPaisa)}
+                    note={finance.advanceReceivedPaisa ? "The order total less the verified advance payment. Not money received." : "The order total the courier should collect. Not money received."}
+                  />
+                  <Stat term="Collected by courier" value={bdt(finance.codCollectedPaisa)} note="Everything the courier has taken from the customer so far." />
+                  <Stat term="Settled to you" value={bdt(finance.codSettledPaisa)} note="Paid to you by the courier." tone={finance.codSettledPaisa > 0 ? "ok" : undefined} />
+                </>
+              ) : (
+                <Stat term="Order total" value={bdt(order.totalPaisa)} note="Not money received." />
+              )}
+              <Stat term="Still to collect" value={bdt(toCollect)} note="Not yet collected from the customer." tone={toCollect > 0 ? "wait" : undefined} testId="to-collect" />
             </dl>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm sm:w-[28rem]">
+            {finance ? <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm sm:w-[28rem]">
               <dt className="text-gray-600">Collected, not settled or deducted</dt>
-              <dd className="text-right tabular-nums">{bdt(unsettled)}</dd>
+              <dd className="text-right tabular-nums">{bdt(finance.unsettledPaisa)}</dd>
               <dt className="text-gray-600">Kept by courier (deductions)</dt>
-              <dd className="text-right tabular-nums">{bdt(order.codDeductedPaisa)}</dd>
+              <dd className="text-right tabular-nums">{bdt(finance.codDeductedPaisa)}</dd>
               <dt className="text-gray-600">Refunded</dt>
-              <dd className="text-right tabular-nums">{bdt(order.refundedPaisa)}</dd>
-              {order.rtoChargePaisa !== null ? (
+              <dd className="text-right tabular-nums">{bdt(finance.refundedPaisa)}</dd>
+              {finance.rtoChargePaisa !== null ? (
                 <>
                   <dt className="text-gray-600">RTO charge</dt>
-                  <dd className="text-right tabular-nums">{bdt(order.rtoChargePaisa)}</dd>
+                  <dd className="text-right tabular-nums">{bdt(finance.rtoChargePaisa)}</dd>
                 </>
               ) : null}
-            </dl>
+            </dl> : null}
           </div>
-          <p className="text-xs text-gray-600">Delivered does not mean collected or settled: record each amount as it actually happens.</p>
-          {canRecordMoney ? (
-            <ActionPanel key={`pay-${order.version}`} label="Record a payment" open={order.fulfilmentStatus === "delivered" && order.codCollectedPaisa === 0}>
+          <p className="text-xs text-gray-600">{finance ? "Delivered does not mean collected or settled: record each amount as it actually happens." : "Delivered does not mean collected. The Owner records each amount as it actually happens."}</p>
+          {canRecordMoney && finance ? (
+            <ActionPanel key={`pay-${order.version}`} label="Record a payment" open={order.fulfilmentStatus === "delivered" && finance.codCollectedPaisa === 0}>
               <ActionForm action={recordPaymentAction} idempotencyKey={randomUUID()} hidden={ref} submitLabel="Record amount">
                 <Choice
                   name="kind"
@@ -528,24 +540,24 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     ...(allowed.has("record_deduction") ? [{ value: "deducted", label: "Kept by the courier (fee or deduction on its statement)" }] : []),
                   ]}
                 />
-                <Field name="amountTaka" label="Amount (BDT)" required inputMode="decimal" hint={`Up to ${bdt(receivable)} to collect, and up to ${bdt(unsettled)} collected and not yet settled or recorded as kept by the courier; partial amounts are fine.`} />
+                <Field name="amountTaka" label="Amount (BDT)" required inputMode="decimal" hint={`Up to ${bdt(due)} to collect, and up to ${bdt(finance.unsettledPaisa)} collected and not yet settled or recorded as kept by the courier; partial amounts are fine.`} />
                 <Field name="occurredOn" label="Date" required defaultValue={today} hint="YYYY-MM-DD, not in the future." />
                 <Field name="reference" label="Reference" maxLength={100} hint="Optional, for example the courier's statement number." />
               </ActionForm>
             </ActionPanel>
           ) : null}
-          {allowed.has("record_rto_charge") && can("payments:record") ? (
+          {allowed.has("record_rto_charge") && can("payments:record") && finance ? (
             <ActionPanel key={`rto-${order.version}`} label="Record the RTO charge">
               <ActionForm action={rtoChargeAction} idempotencyKey={randomUUID()} hidden={ref} submitLabel="Save RTO charge" variant="secondary">
-                <Field name="chargeTaka" label="RTO charge billed by the courier (BDT)" required inputMode="decimal" defaultValue={order.rtoChargePaisa === null ? "" : formatPaisa(order.rtoChargePaisa)} />
+                <Field name="chargeTaka" label="RTO charge billed by the courier (BDT)" required inputMode="decimal" defaultValue={finance.rtoChargePaisa === null ? "" : formatPaisa(finance.rtoChargePaisa)} />
               </ActionForm>
             </ActionPanel>
           ) : null}
-          {order.payments.length ? (
+          {finance?.payments.length ? (
             <div>
               <h3 className="text-sm font-semibold">Payment records</h3>
               <ul aria-label="Payment records" className="divide-y divide-gray-200 text-sm">
-                {order.payments.map((p) => (
+                {finance.payments.map((p) => (
                   <li key={p.id} className="flex flex-wrap justify-between gap-2 py-1.5">
                     <span>
                       {PAYMENT_KINDS[p.kind]}
@@ -569,7 +581,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                     <p>
                       <strong>{r.kind === "return" ? "Return" : "Exchange"}</strong> · {r.reason === "wrong_or_defective" ? "wrong or defective" : "size or preference"} · return shipping paid by{" "}
                       {r.shippingPaidBy === "business" ? "us" : "the customer"}
-                      {r.returnShippingCostPaisa !== null ? ` (${bdt(r.returnShippingCostPaisa)})` : ""} · <span data-testid="return-status">{words(RETURN_STATES, r.status)}</span>
+                      {finance && finance.returnShippingCosts[r.id] !== null ? ` (${bdt(finance.returnShippingCosts[r.id]!)})` : ""} · <span data-testid="return-status">{words(RETURN_STATES, r.status)}</span>
                     </p>
                     <p className="text-gray-700">{r.items.map((i) => `${itemBy.get(i.orderItemId)?.sku} × ${i.quantity}`).join(", ")}</p>
                     {r.id === current?.id && r.status === "requested" && can("orders:write") ? (
@@ -583,16 +595,16 @@ export default async function OrderPage({ params, searchParams }: Props) {
                         <ActionForm action={returnStepAction} idempotencyKey={randomUUID()} hidden={{ ...ref, returnId: r.id, step: "reject" }} submitLabel="Reject request" variant="secondary" confirm="Reject this request?" />
                       </div>
                     ) : null}
-                    {r.id === current?.id && r.status === "approved" && r.kind === "return" && received > 0 && can("payments:record") ? (
+                    {r.id === current?.id && r.status === "approved" && r.kind === "return" && finance && finance.heldPaisa > 0 && can("payments:record") ? (
                       <ActionForm action={returnStepAction} idempotencyKey={randomUUID()} hidden={{ ...ref, returnId: r.id, step: "refund" }} submitLabel="Record refund paid">
-                        <p className="text-xs text-gray-700">Pay within 7 working days of approval, by hand. Never more than was received ({bdt(received)} available).</p>
+                        <p className="text-xs text-gray-700">Pay within 7 working days of approval, by hand. Never more than was received ({bdt(finance.heldPaisa)} available).</p>
                         <Field name="amountTaka" label="Refund amount (BDT)" required inputMode="decimal" />
                         <Choice name="method" legend="Paid by" options={[{ value: "bkash", label: "bKash" }, { value: "nagad", label: "Nagad" }, { value: "bank_transfer", label: "Bank transfer" }]} />
                         <Field name="occurredOn" label="Date paid" required defaultValue={today} />
                         <Field name="reference" label="Transaction reference" maxLength={100} />
                       </ActionForm>
                     ) : null}
-                    {r.id === current?.id && r.status === "approved" && (r.kind === "exchange" || received === 0) && can("orders:write") ? (
+                    {r.id === current?.id && r.status === "approved" && (r.kind === "exchange" || order.nothingReceived) && can("orders:write") ? (
                       <>
                         {r.kind === "exchange" ? <p className="text-xs text-gray-700">Send the replacement as a new assisted order (it reserves stock normally), then complete this request.</p> : null}
                         <ActionForm action={returnStepAction} idempotencyKey={randomUUID()} hidden={{ ...ref, returnId: r.id, step: "complete" }} submitLabel="Mark completed" />

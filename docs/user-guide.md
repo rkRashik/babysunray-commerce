@@ -290,6 +290,8 @@ On the full order page, the **Cash on delivery** card shows four figures, each w
 - **Settled** — the courier paid that money to you
 - **Deducted** — the courier kept part of it (their fee)
 
+**An order is not closed while money is still to collect.** After delivery, **Close order** appears only once the full amount is collected or verified, and everything collected is settled or recorded as kept by the courier. An older order that was closed without its money stays in **COD to collect** and shows under **Needs attention** (*closed order with money still to collect*) and in the **Closed, not collected** queue. Open it, check the courier's statement or your account, and record what really arrived, with its date. If it never arrived, leave it: nothing is marked as received by itself.
+
 > **Delivered is not the same as paid.** An order can be delivered while the money is still with the courier. The **COD to collect** and **Not settled** chips on the Orders page show exactly these.
 
 Advance payments by bKash, Nagad or bank transfer are separate from COD: see [section 15](#15-advance-payments-bkash-nagad-and-bank-transfer).
@@ -452,7 +454,7 @@ You can give other people their own Admin accounts. Each person signs in with **
 | Role | Can | Cannot |
 |---|---|---|
 | **Owner** (you) | Everything | — |
-| **Store Manager** | Products and photos, product reviews, stock (receiving, counts, adjustments), everyday orders, dashboard and reports | Money, refunds, return decisions, publishing, settings, payment methods, staff, exports |
+| **Store Manager** | Products and photos, product reviews, stock (receiving, counts, adjustments), everyday orders, dashboard, and order, fulfilment and stock reports | Settlements, advance payments, refunds and the COD reconciliation (only you see them); recording money, return decisions, publishing, settings, payment methods, staff, exports |
 | **Orders Staff** | See orders and the customer details needed to deliver them; create assisted orders; confirm, pack, dispatch, record delivery; cancel unpaid orders; record return requests; send tracking links | Mark money received, verify payments, refunds; change products, prices or stock; settings; staff |
 | **Catalogue Staff** | Create and edit draft products, photos, categories, size charts and variants; check readiness | Review or publish products; see orders; stock changes; settings |
 | **Inventory Staff** | Look up products and stock, receive stock, start stock counts and enter what they counted | Apply a count or adjust stock (a Manager or you do that); orders; settings |

@@ -86,9 +86,27 @@ describe("allowedActions (the transition table in order-policy-decisions.md)", (
     expect(actions({ ...settled, deliveredAt: null })).toEqual([]);
   });
 
+  it("a delivered order with money still to collect cannot be closed; one closed before that rule still takes what really arrives", () => {
+    const delivered = { orderStatus: "confirmed", fulfilmentStatus: "delivered", deliveredAt: new Date(NOW.getTime() - 8 * 24 * HOUR) } as const;
+    expect(actions(delivered)).toEqual(["record_collection"]);
+    // Partly collected and every collected taka settled: the rest is still due.
+    expect(actions({ ...delivered, codCollectedPaisa: 9_999, codSettledPaisa: 9_999 })).toEqual(["record_collection"]);
+    expect(actions({ ...delivered, codCollectedPaisa: 10_000, codSettledPaisa: 10_000 })).toEqual(["close"]);
+    // Collected and not settled yet (a late courier payment): open until it is settled or deducted, as before.
+    expect(actions({ ...delivered, codCollectedPaisa: 10_000 })).toEqual(["record_deduction", "record_settlement"]);
+    const bkash = { ...delivered, paymentMethod: "bkash" } as const;
+    expect(actions({ ...bkash, advanceReceivedPaisa: 6_000 })).not.toContain("close");
+    expect(actions({ ...bkash, advanceReceivedPaisa: 10_000 })).toContain("close");
+    expect(actions({ ...delivered, orderStatus: "closed" })).toEqual(["record_collection"]);
+    expect(actions({ ...delivered, orderStatus: "closed", codCollectedPaisa: 10_000 })).toEqual(["record_deduction", "record_settlement"]);
+    expect(actions({ ...bkash, orderStatus: "closed", advanceReceivedPaisa: 6_000 })).toEqual(["record_advance", "record_collection"]);
+    expect(actions({ ...bkash, orderStatus: "closed", advanceReceivedPaisa: 10_000 })).toEqual([]);
+  });
+
   it("cancelled and closed orders allow nothing", () => {
     expect(actions({ orderStatus: "cancelled" })).toEqual([]);
-    expect(actions({ orderStatus: "closed", fulfilmentStatus: "delivered" })).toEqual([]);
+    expect(actions({ orderStatus: "closed", fulfilmentStatus: "delivered", codCollectedPaisa: 10_000, codSettledPaisa: 10_000 })).toEqual([]);
+    expect(actions({ orderStatus: "closed", fulfilmentStatus: "rto_received" })).toEqual([]);
   });
 
   it("counts 24 elapsed hours, not calendar days", () => {
