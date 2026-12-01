@@ -272,7 +272,7 @@ What exists for the items above and the related BabySunRay Admin items, as of 15
 | ID | Status | Notes |
 |---|---|---|
 | OF-2 | Implemented and tested | Dashboard of work queues and stock from live data; no KPI or target. |
-| OF-3 | Implemented and tested | Expected (verified, not dispatched), to collect, held by the courier, settled, with a reconciliation check. |
+| OF-3 | Implemented and tested | Expected (confirmed, not dispatched; cash and advance apart), to collect (in transit and delivered apart), held by the courier, settled, with a reconciliation check. Every amount is less verified advance payments, in each row as in the totals. |
 | OF-6 | Implemented and tested for exports and stock counts | Export requests and count corrections are audited with actor and time. |
 | OF-8 | Partly implemented | Expected, collected and settled per order; courier fees, deductions and statement reconciliation are not recorded. |
 | I-8 | Implemented and tested | Owner-started counts, resumable drafts, stale-count refusal, reasoned ledger adjustments. Counting routine and frequency still open. |

@@ -88,7 +88,8 @@ describe("what each role is given", () => {
       for (const word of ["Paisa", "ORD", "orderStatus", "paymentMethod", "settled"]) expect(text, `${role}: ${word}`).not.toContain(word);
     }
     const ordersText = JSON.stringify(parts.find(([r]) => r === "orders")![1]);
-    for (const word of ["outstanding", "settled", "advanceReceived", "collected"]) expect(ordersText, word).not.toContain(word);
+    // As a field, whatever its ending; an order's own payment status ("settled") is order work, not a money figure.
+    for (const word of ["outstanding", "settled", "advance", "collected", "received"]) expect(ordersText, word).not.toMatch(new RegExp(`"[a-zA-Z]*${word}[a-zA-Z]*":`, "i"));
     for (const [role, d] of parts) for (const private_ of [CUSTOMER.customerName, CUSTOMER.customerPhone, CUSTOMER.deliveryAddress]) expect(JSON.stringify(d), role).not.toContain(private_);
   });
 
@@ -150,11 +151,12 @@ describe("money", () => {
     const order = await submit((await sku(1)).sku);
     for (const op of [confirmOrderOnce, packOrderOnce]) await step(op, order.id);
     const packed = (await read(owner)).money!;
-    expect(packed.expectedBeforeDispatch.amountPaisa - before.expectedBeforeDispatch.amountPaisa).toBe(TOTAL);
+    expect(packed.outstanding.codBeforeDispatch.amountPaisa - before.outstanding.codBeforeDispatch.amountPaisa).toBe(TOTAL);
     expect(packed.period.receivedPaisa).toBe(before.period.receivedPaisa);
     await step(dispatchOrderOnce, order.id);
     const gone = (await read(owner)).money!;
-    expect(gone.expectedBeforeDispatch.amountPaisa).toBe(before.expectedBeforeDispatch.amountPaisa);
+    expect(gone.outstanding.codBeforeDispatch.amountPaisa).toBe(before.outstanding.codBeforeDispatch.amountPaisa);
+    expect(gone.outstanding.inTransit.amountPaisa - before.outstanding.inTransit.amountPaisa).toBe(TOTAL);
     expect(gone.outstanding.awaitingCollection.amountPaisa - before.outstanding.awaitingCollection.amountPaisa).toBe(TOTAL);
     await pay(order.id, "collected", TOTAL);
     const collected = (await read(owner)).money!;
@@ -184,7 +186,8 @@ describe("money", () => {
     await step(confirmOrderOnce, order.id);
     const confirmed = (await read(owner)).money!;
     // What is expected is what is still to be paid, not the order's total.
-    expect(confirmed.expectedBeforeDispatch.amountPaisa - before.expectedBeforeDispatch.amountPaisa).toBe(TOTAL - 40_000);
+    expect(confirmed.outstanding.advanceBeforeDispatch.amountPaisa - before.outstanding.advanceBeforeDispatch.amountPaisa).toBe(TOTAL - 40_000);
+    expect(confirmed.outstanding.codBeforeDispatch.amountPaisa).toBe(before.outstanding.codBeforeDispatch.amountPaisa);
     const advance = (await getOrderDetail(db, order.id)).advancePayments[0];
     await reverseAdvanceOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), advancePaymentId: advance.id, note: "Fictional mistake" });
     const undone = (await read(owner)).money!;

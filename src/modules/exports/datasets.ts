@@ -214,7 +214,7 @@ export const DATASETS: Dataset[] = [
       t("note"),
       n("subtotal_paisa"),
       n("delivery_charge_paisa"),
-      n("total_paisa", "Expected COD; not a sale until collected and settled"),
+      n("total_paisa", "Order total (subtotal plus delivery), whatever was paid in advance or collected; not a sale and not money received"),
       n("cod_collected_paisa"),
       n("cod_settled_paisa"),
       n("cod_deducted_paisa", "Kept by the courier from the collected COD, as recorded from its statement"),

@@ -120,7 +120,7 @@ function Received({ p }: { p: PeriodMoney }) {
         </div>
       ))}
       <div className="flex justify-between gap-3 py-1">
-        <dt className="text-muted-foreground">Collected by couriers, not received</dt>
+        <dt className="text-muted-foreground">Collected by couriers (not counted)</dt>
         <dd className="font-medium whitespace-nowrap tabular-nums" data-testid="metric-collected">
           {bdt(p.collected.amountPaisa)}
         </dd>
@@ -169,6 +169,7 @@ function Meanings({ cancelled, awaiting }: { cancelled: number; awaiting: number
   const words: [string, string][] = [
     ["Money received", "COD the couriers settled plus verified advance payments, less verifications undone, by the date recorded for each. COD a courier has collected and not settled is not in it."],
     ["Orders placed", `Counted on the Dhaka day the customer ordered, whatever happened later (of these, ${awaiting} still to verify and ${cancelled} cancelled now). Order value is not money received.`],
+    ["Expected, not received", "What is still to be paid on confirmed orders (their totals less what is collected or paid in advance), plus what couriers hold. It is not income: an order can be cancelled, refused or come back. Only the amount held by couriers has been paid by customers."],
     ["Refunds paid", "Return and advance refunds recorded as paid. They stand on their own and are not taken off money received."],
     ["Not shown", "Profit, because no cost of goods is recorded, and conversion, because visitors are not counted."],
   ];
@@ -193,26 +194,28 @@ function Meanings({ cancelled, awaiting }: { cancelled: number; awaiting: number
 /** Money on its way, in the order it comes closer, and what is owed to customers. As of now, whatever the period. */
 export function MoneyPosition({ money, className }: { money: Money; className?: string }) {
   const out = money.outstanding;
+  const beforeDispatch = { count: out.codBeforeDispatch.count + out.advanceBeforeDispatch.count, amountPaisa: out.codBeforeDispatch.amountPaisa + out.advanceBeforeDispatch.amountPaisa };
   const parts = [
-    { key: "expected", term: "Confirmed, not dispatched", b: money.expectedBeforeDispatch, href: "/admin/orders?queue=to_pack", colour: "#d9a55f" },
-    { key: "collect", term: "With couriers or delivered, to collect", b: out.awaitingCollection, href: "/admin/orders?queue=awaiting_collection", colour: "#b5762f" },
-    { key: "held", term: "Collected, held by couriers", b: out.heldByCourier, href: "/admin/orders?queue=unsettled", colour: "#85480f" },
+    { key: "expected", term: "Confirmed, not dispatched", if: "only if sent and delivered", b: beforeDispatch, href: "/admin/orders?queue=to_pack", colour: "#d9a55f" },
+    { key: "transit", term: "With couriers, not delivered", if: "only if delivered", b: out.inTransit, href: "/admin/orders?queue=awaiting_collection", colour: "#c08338" },
+    { key: "collect", term: "Delivered, collection not recorded", if: null, b: out.deliveredToCollect, href: "/admin/orders?queue=awaiting_collection", colour: "#a2601f" },
+    { key: "held", term: "Collected, held by couriers", if: "paid by customers", b: out.heldByCourier, href: "/admin/orders?queue=unsettled", colour: "#85480f" },
   ];
   const total = parts.reduce((n, x) => n + x.b.amountPaisa, 0);
   if (total === 0 && out.advanceRefundDue.count === 0)
     return (
-      <Panel id="money-position" title="Money not received yet" link={{ href: "/admin/reports?tab=cod", label: "Reconciliation" }} className={className}>
+      <Panel id="money-position" title="Expected, not received" link={{ href: "/admin/reports?tab=cod", label: "Reconciliation" }} className={className}>
         <p className="border-t px-5 py-5 text-sm text-muted-foreground">Nothing expected and nothing owed</p>
         <Reconciled ok={out.reconciled} />
       </Panel>
     );
   return (
-    <Panel id="money-position" title="Money not received yet" link={{ href: "/admin/reports?tab=cod", label: "Reconciliation" }} className={className}>
+    <Panel id="money-position" title="Expected, not received" link={{ href: "/admin/reports?tab=cod", label: "Reconciliation" }} className={className}>
       <div className="px-5 pb-1">
         <p className="text-[1.625rem] leading-none font-semibold tracking-[-0.02em] tabular-nums lg:text-[1.75rem]" data-testid="expected-total">
           {bdt(total)}
         </p>
-        <p className="mt-2 text-xs text-muted-foreground">Expected, as of now</p>
+        <p className="mt-2 text-xs text-muted-foreground">If all are delivered and paid. Not guaranteed</p>
         {total > 0 ? (
           <div aria-hidden="true" className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-[4px]">
             {parts.map((x) => (x.b.amountPaisa > 0 ? <span key={x.key} style={{ width: `${(x.b.amountPaisa / total) * 100}%`, background: x.colour }} className="min-w-1" /> : null))}
@@ -225,7 +228,7 @@ export function MoneyPosition({ money, className }: { money: Money; className?: 
                 <span aria-hidden="true" className="mt-1.5 size-2.5 shrink-0 self-start rounded-[3px]" style={{ background: x.colour }} />
                 <span className="min-w-0 flex-1">
                   {x.term}
-                  <span className="block text-xs text-muted-foreground">{x.b.count ? `${x.b.count} ${plural(x.b.count, "order")}` : "None"}</span>
+                  <span className="block text-xs text-muted-foreground">{x.b.count ? `${x.b.count} ${plural(x.b.count, "order")}${x.if ? `, ${x.if}` : ""}` : "None"}</span>
                 </span>
                 <span className="font-semibold whitespace-nowrap tabular-nums" data-testid={`outstanding-${x.key}`}>
                   {bdt(x.b.amountPaisa)}

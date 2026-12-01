@@ -62,13 +62,57 @@ test("the Owner's figures are the database's, for today, 7 and 30 days; received
   // Expected, held and owed are apart from received.
   const [x] = await sql<Record<string, string>>(
     `select coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('unfulfilled', 'packed')), 0) expected,
-            coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered')), 0) collect,
+            coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status = 'dispatched'), 0) transit,
+            coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status = 'delivered'), 0) collect,
             coalesce(sum(cod_collected_paisa - cod_settled_paisa - cod_deducted_paisa), 0) held,
             coalesce(sum(advance_received_paisa - advance_refunded_paisa) filter (where order_status = 'cancelled' or fulfilment_status = 'rto_received'), 0) owed from orders`,
   );
-  for (const key of ["expected", "collect", "held"]) expect(await text(page, `outstanding-${key}`)).toBe(taka(Number(x[key])));
+  for (const key of ["expected", "transit", "collect", "held"]) expect(await text(page, `outstanding-${key}`)).toBe(taka(Number(x[key])));
+  expect(await text(page, "expected-total")).toBe(taka(["expected", "transit", "collect", "held"].reduce((n, key) => n + Number(x[key]), 0)));
+  await expect(page.getByRole("region", { name: "Expected, not received" })).toContainText("If all are delivered and paid. Not guaranteed");
   expect(await text(page, "refund-due")).toBe(taka(Number(x.owed)));
   await expect(page.getByTestId("dashboard-reconciled")).toHaveText("Records agree");
+});
+
+test("the COD list: every row adds up, the rows are the totals, and a fully prepaid order is not in it", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/admin/reports?tab=cod");
+  // The body is streamed in: read it once it is in place, once.
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("cod-table")).toHaveCount(1);
+  await expect(page.getByTestId("cod-table")).toBeVisible();
+  const rows = page.getByTestId("cod-table").locator("tbody tr");
+  const paisa = (s: string) => Math.round(Number(s.replace(/[^0-9.-]/g, "")) * 100);
+  const read = (await rows.evaluateAll((trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent ?? "")))).map(([order, fulfilment, ...amounts]) => ({ order, fulfilment, amounts: amounts.map(paisa) }));
+  for (const { order, fulfilment, amounts } of read) {
+    const [total, advance, collected, settledByCourier, kept, toCollect, held] = amounts;
+    expect(held, order).toBe(collected - settledByCourier - kept);
+    if (fulfilment === "Dispatched" || fulfilment === "Delivered") expect(toCollect, order).toBe(total - advance - collected);
+    else expect(toCollect, order).toBe(0);
+    expect(toCollect + held, order).toBeGreaterThan(0);
+  }
+  const [x] = await sql<Record<string, string>>(
+    `select coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered')), 0) collect,
+            count(*) filter (where (order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered') and cod_collected_paisa + advance_received_paisa < total_paisa) or cod_settled_paisa + cod_deducted_paisa < cod_collected_paisa) n from orders`,
+  );
+  expect(read.length).toBe(Number(x.n));
+  expect(read.reduce((n, r) => n + r.amounts[5], 0)).toBe(Number(x.collect));
+  const prepaid = await sql<{ number: string }>("select number from orders where order_status = 'confirmed' and fulfilment_status = 'delivered' and advance_received_paisa = total_paisa");
+  expect(prepaid.length).toBeGreaterThan(0);
+  for (const { number } of prepaid) expect(read.map((r) => r.order)).not.toContain(`ORD-${String(number).padStart(6, "0")}`);
+  // One verification undone after delivery: the row says what was still paid in advance and collects only the rest.
+  expect(read.filter((r) => r.amounts[1] > 0).map((r) => r.amounts[5])).toContain(45_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("cod-cards").getByText("Paid in advance").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectNoAxeViolations(page);
+  // The payment records name each entry for what it is, never an advance as a refund.
+  const [undone] = await sql<{ id: string }>("select o.id from orders o join payment_entries e on e.order_id = o.id where e.kind = 'advance_reversed' and o.fulfilment_status = 'delivered'");
+  await page.goto(`/admin/orders/${undone.id}`);
+  const records = page.getByRole("list", { name: "Payment records" });
+  await expect(records).toContainText("Advance verified as received (bkash)");
+  await expect(records).toContainText("Advance verification undone (bkash)");
+  await expect(records).not.toContainText(/refunded/i);
 });
 
 test("the chart: two measures, a table with every figure, a tooltip from the keyboard", async ({ page }) => {
@@ -173,7 +217,7 @@ test("every role lands on its own dashboard and is given nothing it may not see"
 
   const manager = await staffPage(browser, "manager");
   await settled(manager);
-  expect(await heads(manager)).toEqual(expect.arrayContaining(["Orders to move", "Recent orders", "Needs attention", "Business, last 7 days", "Money not received yet", "Stock", "Catalogue"]));
+  expect(await heads(manager)).toEqual(expect.arrayContaining(["Orders to move", "Recent orders", "Needs attention", "Business, last 7 days", "Expected, not received", "Stock", "Catalogue"]));
   // Reporting, not money work: no payment checks, refunds or return decisions, and no Owner-only pages.
   for (const key of ["payment_to_verify", "refund_due", "toRefund", "toDecide", "setup", "zones"]) await expect(manager.locator(`[data-queue="${key}"]`), key).toHaveCount(0);
 
@@ -211,6 +255,14 @@ test("every role lands on its own dashboard and is given nothing it may not see"
     if (role !== "orders") expect(html, role).not.toMatch(/ORD-\d{6}/);
     for (const path of ["/admin/reports", "/admin/exports", "/admin/print/cod"]) expect((await page.goto(path))!.status(), `${role} ${path}`).toBeGreaterThanOrEqual(400);
   }
+  // As the founder decided on 22 Nov 2026 (P2): the Store Manager reads aggregate reports; no staff role exports, from a link or a direct request.
+  for (const path of ["/admin/reports?tab=cod", "/admin/print/cod"]) expect((await manager.goto(path))!.status(), path).toBe(200);
+  expect((await manager.goto("/admin/exports"))!.status()).toBeGreaterThanOrEqual(400);
+  for (const [role, page] of [["manager", manager], ["orders", orders], ["catalogue", catalogue], ["inventory", inventory]] as const)
+    for (const dataset of ["orders", "payments"]) {
+      const response = await page.request.post(`${baseURL}/admin/exports/download`, { form: { dataset, format: "csv" }, headers: { origin: baseURL as string }, maxRedirects: 0 });
+      expect(response.status(), `${role} ${dataset}`).toBe(403);
+    }
   for (const page of [manager, orders, catalogue, inventory]) await page.context().close();
 });
 

@@ -101,11 +101,12 @@ export async function seedCommerce(skus: string[]): Promise<void> {
     for (const [i, daysAgo] of [7, 6, 6, 5].entries()) await insertOrder(db, owner, { daysAgo, sku: sku(i + 3), status: "confirmed", fulfilment: "delivered", money: (t) => [{ kind: "collected", amount: t, daysAgo: daysAgo - 3 }] });
     // With the courier, nothing collected.
     for (const [i, daysAgo] of [4, 3, 3].entries()) await insertOrder(db, owner, { daysAgo, sku: sku(i + 6), status: "confirmed", fulfilment: "dispatched", source: "messenger" });
-    // Verified advance payments; one verification undone; one cancelled with the money still to pay back; one paid back.
+    // Verified advance payments; one verification undone before it was confirmed, one after delivery; one cancelled with the money still to pay back; one paid back.
     await insertOrder(db, owner, { daysAgo: 12, sku: sku(2), status: "confirmed", fulfilment: "delivered", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 12 }] });
     await insertOrder(db, owner, { daysAgo: 5, sku: sku(9), status: "confirmed", fulfilment: "delivered", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 5 }] });
     await insertOrder(db, owner, { daysAgo: 2, sku: sku(5), status: "confirmed", fulfilment: "packed", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 2 }] });
     await insertOrder(db, owner, { daysAgo: 4, sku: sku(1), status: "pending_verification", overdue: true, method: "bkash", money: () => [{ kind: "advance_received", amount: 45_000, daysAgo: 4 }, { kind: "advance_reversed", amount: 45_000, daysAgo: 3 }] });
+    await insertOrder(db, owner, { daysAgo: 6, sku: sku(10), status: "confirmed", fulfilment: "delivered", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 6 }, { kind: "advance_reversed", amount: 45_000, daysAgo: 4 }] });
     await insertOrder(db, owner, { daysAgo: 6, sku: sku(4), status: "cancelled", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 6 }] });
     await insertOrder(db, owner, { daysAgo: 9, sku: sku(0), status: "cancelled", method: "bkash", money: (t) => [{ kind: "advance_received", amount: t, daysAgo: 9 }, { kind: "advance_refunded", amount: t, daysAgo: 7 }] });
     await insertOrder(db, owner, { daysAgo: 8, sku: sku(6), status: "cancelled" });

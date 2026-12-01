@@ -5,7 +5,7 @@ import type { Db } from "@/db/database";
 import { deliveryZones, orders, quarantineItems, returns } from "@/db/schema";
 import { type Permission, roleHasPermission } from "../auth/permissions";
 import { assertPermission, type Principal } from "../auth/principal";
-import { ORDER_QUEUES, type OrderQueue, queueCondition } from "../orders/queries";
+import { ORDER_QUEUES, type OrderQueue, queueCondition, refundableAdvancePaisa } from "../orders/queries";
 import { DELIVERY_ZONES, type DeliveryZone } from "../orders/rules";
 import { type DateRange, lastDays, previousRange, rangeInstants } from "./dates";
 import { type Bucket, exactInteger, getOutstanding, type Outstanding } from "./summary";
@@ -56,8 +56,6 @@ export type Money = {
   chart: DateRange;
   /** As of now, whatever the period. */
   outstanding: Outstanding;
-  /** Confirmed and not dispatched: what is still to be paid on them (totals less money already received). */
-  expectedBeforeDispatch: Bucket;
 };
 
 export type StockRow = { variantId: string; sku: string; productId: string; published: boolean; nameEn: string | null; nameBn: string | null; size: string | null; colour: string | null; onHand: number; reserved: number; available: number };
@@ -157,8 +155,7 @@ async function readWork(tx: Db, principal: Principal): Promise<Work> {
             verificationExpiresAt: orders.verificationExpiresAt,
             totalPaisa: orders.totalPaisa,
             paymentMethod: orders.paymentMethod,
-            // The same rule as rules.ts, refundableAdvance.
-            refundDuePaisa: sql<number>`least(${orders.advanceReceivedPaisa} - ${orders.advanceRefundedPaisa}, ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} - ${orders.refundedPaisa} - ${orders.advanceRefundedPaisa})`.mapWith(Number).as("refund_due"),
+            refundDuePaisa: sql<number>`${refundableAdvancePaisa}`.mapWith(Number).as("refund_due"),
           })
           .from(orders)
           .where(queueCondition(q))
@@ -223,10 +220,7 @@ async function readMoney(tx: Db, principal: Principal, range: DateRange, chart: 
   const entries = (label: string, r: DateRange) =>
     sql`select ${label}::text, kind::text, count(*), coalesce(sum(amount_paisa), 0), 0, 0 from payment_entries where occurred_on between ${r.from}::date and ${r.to}::date group by kind`;
   const { rows } = await tx.execute<{ period: string; kind: string; count: string; amount: string; waiting: string; cancelled: string }>(sql`
-    ${placed("now", range)} union all ${entries("now", range)} union all ${placed("previous", previous)} union all ${entries("previous", previous)}
-    union all
-    select 'expected'::text, 'expected'::text, count(*), coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa), 0), 0, 0
-      from orders where order_status = 'confirmed' and fulfilment_status in ('unfulfilled', 'packed') and cod_collected_paisa + advance_received_paisa < total_paisa`);
+    ${placed("now", range)} union all ${entries("now", range)} union all ${placed("previous", previous)} union all ${entries("previous", previous)}`);
   const bucket = (period: string, kind: string): Bucket => {
     const r = rows.find((x) => x.period === period && x.kind === kind);
     return { count: exactInteger(r?.count ?? 0), amountPaisa: exactInteger(r?.amount ?? 0) };
@@ -260,7 +254,6 @@ async function readMoney(tx: Db, principal: Principal, range: DateRange, chart: 
     daily: await getDailyActivity(tx, chart),
     chart,
     outstanding: await getOutstanding(tx),
-    expectedBeforeDispatch: bucket("expected", "expected"),
   };
 }
 

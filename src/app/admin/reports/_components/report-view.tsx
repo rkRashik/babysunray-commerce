@@ -62,20 +62,23 @@ export function OutstandingView({ o, charts = false }: { o: Outstanding; charts?
   return (
     <div className="space-y-2" data-testid="outstanding">
       <Table
-        caption="COD outstanding now (every order, not limited to the dates above)"
+        caption="Not received yet, as of now (every order, not limited to the dates above; less what is already collected or paid in advance)"
         rows={[
-          ["Verified, not dispatched yet (expected, not money)", o.verifiedNotDispatched],
-          ["Dispatched or delivered: still to be collected", o.awaitingCollection],
+          ["Confirmed, not dispatched: cash expected if delivered", o.codBeforeDispatch],
+          ["Confirmed, not dispatched: advance to be paid before dispatch", o.advanceBeforeDispatch],
+          ["With the courier: to collect if delivered (it may come back)", o.inTransit],
+          ["Delivered: collection not recorded yet", o.deliveredToCollect],
           ["Collected by the courier, not settled to you or recorded as kept by it", o.heldByCourier],
         ]}
       />
+      <p className="text-xs text-gray-600">Only the last line is money a customer has paid. The others are not income: an order can still be cancelled, refused or come back.</p>
       {charts ? (
         <StackBar
           title="Where the COD money collected so far is (every date)"
           segments={[
             { label: "Settled to you", value: o.ledger.settledPaisa, tone: "ok" },
             { label: "Kept by the courier", value: o.ledger.deductedPaisa, tone: "bad" },
-            { label: "Still with the courier", value: Math.max(0, o.ledger.collectedPaisa - o.ledger.settledPaisa - o.ledger.deductedPaisa), tone: "wait" },
+            { label: "Still with the courier", value: o.ledger.collectedPaisa - o.ledger.settledPaisa - o.ledger.deductedPaisa, tone: "wait" },
           ]}
           format={bdt}
         />
@@ -123,9 +126,9 @@ export function OutstandingView({ o, charts = false }: { o: Outstanding; charts?
       </table>
       <p className="text-xs text-gray-600">Refunds recorded: {bdt(o.ledger.refundedPaisa)}. Refunds are paid by you and are separate from collection and settlement.</p>
       <p className="text-xs text-gray-600" data-testid="advance-totals">
-        Advance payments verified (bKash, Nagad, bank): {bdt(o.ledger.advanceReceivedPaisa)}, of which paid back for cancelled orders: {bdt(o.ledger.advanceRefundedPaisa)}. Advance money
+        Advance payments verified (bKash, Nagad, bank): {bdt(o.ledger.advanceReceivedPaisa)}, of which paid back for cancelled or returned orders: {bdt(o.ledger.advanceRefundedPaisa)}. Advance money
         reaches your own account, so the courier never holds it.
-        {o.advanceRefundDue.count ? ` Refunds still due on ${o.advanceRefundDue.count} cancelled order${o.advanceRefundDue.count === 1 ? "" : "s"}: ${bdt(o.advanceRefundDue.amountPaisa)}.` : ""}
+        {o.advanceRefundDue.count ? ` Refunds still due on ${o.advanceRefundDue.count} cancelled or returned order${o.advanceRefundDue.count === 1 ? "" : "s"}: ${bdt(o.advanceRefundDue.amountPaisa)}.` : ""}
       </p>
       <p className={`text-sm ${o.reconciled ? "text-green-900" : "font-semibold text-red-800"}`} data-testid="reconciled">
         {o.reconciled
@@ -223,7 +226,7 @@ export function CodMoneySection({ r }: { r: PeriodReport }) {
         rows={[
           ["Verified as received", r.money.advanceReceived],
           ["Verifications undone (mistakes)", r.money.advanceReversed],
-          ["Paid back for cancelled orders", r.money.advanceRefunded],
+          ["Paid back for cancelled or returned orders", r.money.advanceRefunded],
         ]}
       />
       <p className="text-xs text-gray-600">Courier fees appear only as the deductions you record from the courier&apos;s statements.</p>
@@ -289,6 +292,7 @@ export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boole
                 {(
                   [
                     ["Total", r.totalPaisa],
+                    ["Paid in advance", r.advancePaisa],
                     ["To collect", r.awaitingCollectionPaisa],
                     ["Collected", r.collectedPaisa],
                     ["Held by courier", r.heldByCourierPaisa],
@@ -318,6 +322,9 @@ export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boole
               Total
             </th>
             <th scope="col" className="num">
+              Paid in advance
+            </th>
+            <th scope="col" className="num">
               Collected
             </th>
             <th scope="col" className="num">
@@ -340,6 +347,7 @@ export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boole
               <td>{links ? <Link href={`/admin/orders/${r.id}`} className="underline">{formatOrderNumber(r.number)}</Link> : formatOrderNumber(r.number)}</td>
               <td>{label(r.fulfilmentStatus)}</td>
               <td className="num">{bdt(r.totalPaisa)}</td>
+              <td className="num">{bdt(r.advancePaisa)}</td>
               <td className="num">{bdt(r.collectedPaisa)}</td>
               <td className="num">{bdt(r.settledPaisa)}</td>
               <td className="num">{bdt(r.deductedPaisa)}</td>

@@ -1,6 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import type { Db } from "@/db/database";
+import { orders } from "@/db/schema";
+import { amountDuePaisa, heldByCourierPaisa, queueCondition, refundableAdvancePaisa } from "../orders/queries";
 import { type DateRange, rangeInstants } from "./dates";
 
 // Period report and COD reconciliation (requirements OF-3, OF-8, D-7). Figures come from the records that
@@ -36,9 +38,15 @@ export type PeriodReport = {
 };
 
 export type Outstanding = {
-  /** Verified (confirmed) orders not dispatched yet: their totals are expected COD, not money. */
-  verifiedNotDispatched: Bucket;
-  /** Dispatched or delivered confirmed orders: total minus collected and minus verified advance payments. */
+  /** Confirmed cash on delivery orders not dispatched yet: the cash expected, only if they are dispatched and delivered. Not money. */
+  codBeforeDispatch: Bucket;
+  /** Confirmed advance-payment orders not fully paid: what must be verified before they may be dispatched. Not money. */
+  advanceBeforeDispatch: Bucket;
+  /** Dispatched and not delivered: what the courier is to collect, only if the parcel is delivered (it may come back). Not money. */
+  inTransit: Bucket;
+  /** Delivered, and the collection not (fully) recorded. */
+  deliveredToCollect: Bucket;
+  /** The two above together: every order on the "to collect" list, at its total less COD collected and verified advance money. */
   awaitingCollection: Bucket;
   /** Cancelled or returned (RTO) orders holding verified advance money not yet paid back (a manual refund is due). */
   advanceRefundDue: Bucket;
@@ -61,16 +69,20 @@ export function exactInteger(value: unknown): number {
 const bucket = (row: { count?: unknown; amount?: unknown } | undefined): Bucket => ({ count: exactInteger(row?.count), amountPaisa: exactInteger(row?.amount) });
 
 export async function getOutstanding(tx: Db): Promise<Outstanding> {
+  const beforeDispatch = sql`${orders.orderStatus} = 'confirmed' and ${orders.fulfilmentStatus} in ('unfulfilled', 'packed') and ${amountDuePaisa} > 0`;
+  const toCollect = queueCondition("awaiting_collection");
+  // One bucket: how many orders, and the sum of exactly one amount over the same orders.
+  const part = (name: string, condition: SQL, amount: SQL) =>
+    sql`count(*) filter (where ${condition}) as ${sql.identifier(`${name}_count`)}, coalesce(sum(${amount}) filter (where ${condition}), 0) as ${sql.identifier(`${name}_amount`)}`;
   const { rows } = await tx.execute<Record<string, string>>(sql`
     select
-      count(*) filter (where order_status = 'confirmed' and fulfilment_status in ('unfulfilled', 'packed')) as vnd_count,
-      coalesce(sum(total_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('unfulfilled', 'packed')), 0) as vnd_amount,
-      count(*) filter (where order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered') and cod_collected_paisa + advance_received_paisa < total_paisa) as ac_count,
-      coalesce(sum(total_paisa - cod_collected_paisa - advance_received_paisa) filter (where order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered')), 0) as ac_amount,
-      count(*) filter (where (order_status = 'cancelled' or (order_status = 'confirmed' and fulfilment_status = 'rto_received')) and advance_received_paisa > advance_refunded_paisa) as rd_count,
-      coalesce(sum(advance_received_paisa - advance_refunded_paisa) filter (where order_status = 'cancelled' or (order_status = 'confirmed' and fulfilment_status = 'rto_received')), 0) as rd_amount,
-      count(*) filter (where cod_settled_paisa + cod_deducted_paisa < cod_collected_paisa) as held_count,
-      coalesce(sum(cod_collected_paisa - cod_settled_paisa - cod_deducted_paisa), 0) as held_amount,
+      ${part("cod", sql`${beforeDispatch} and ${orders.paymentMethod} = 'cod'`, amountDuePaisa)},
+      ${part("advance", sql`${beforeDispatch} and ${orders.paymentMethod} <> 'cod'`, amountDuePaisa)},
+      ${part("transit", sql`${toCollect} and ${orders.fulfilmentStatus} = 'dispatched'`, amountDuePaisa)},
+      ${part("delivered", sql`${toCollect} and ${orders.fulfilmentStatus} = 'delivered'`, amountDuePaisa)},
+      ${part("refund", queueCondition("refund_due"), refundableAdvancePaisa)},
+      count(*) filter (where ${queueCondition("unsettled")}) as held_count,
+      coalesce(sum(${heldByCourierPaisa}), 0) as held_amount,
       coalesce(sum(cod_collected_paisa), 0) as o_collected,
       coalesce(sum(cod_settled_paisa), 0) as o_settled,
       coalesce(sum(cod_deducted_paisa), 0) as o_deducted,
@@ -83,8 +95,11 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
       (select coalesce(sum(amount_paisa) filter (where kind = 'settled'), 0) from payment_entries) as l_settled,
       (select coalesce(sum(amount_paisa) filter (where kind = 'deducted'), 0) from payment_entries) as l_deducted,
       (select coalesce(sum(amount_paisa) filter (where kind = 'refunded'), 0) from payment_entries) as l_refunded
-    from orders`);
+    from ${orders}`);
   const r = rows[0];
+  const of = (name: string) => bucket({ count: r[`${name}_count`], amount: r[`${name}_amount`] });
+  const inTransit = of("transit");
+  const deliveredToCollect = of("delivered");
   const ledger = {
     collectedPaisa: exactInteger(r.l_collected),
     settledPaisa: exactInteger(r.l_settled),
@@ -102,10 +117,13 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
     advanceRefundedPaisa: exactInteger(r.o_advance_refunded),
   };
   return {
-    verifiedNotDispatched: bucket({ count: r.vnd_count, amount: r.vnd_amount }),
-    awaitingCollection: bucket({ count: r.ac_count, amount: r.ac_amount }),
-    heldByCourier: bucket({ count: r.held_count, amount: r.held_amount }),
-    advanceRefundDue: bucket({ count: r.rd_count, amount: r.rd_amount }),
+    codBeforeDispatch: of("cod"),
+    advanceBeforeDispatch: of("advance"),
+    inTransit,
+    deliveredToCollect,
+    awaitingCollection: { count: inTransit.count + deliveredToCollect.count, amountPaisa: inTransit.amountPaisa + deliveredToCollect.amountPaisa },
+    heldByCourier: of("held"),
+    advanceRefundDue: of("refund"),
     ledger,
     orderTotals,
     reconciled:
@@ -204,10 +222,11 @@ export type CodRow = {
   fulfilmentStatus: string;
   paymentStatus: string;
   totalPaisa: number;
+  /** Verified advance money: already received, so never collected by the courier. */
+  advancePaisa: number;
   collectedPaisa: number;
   settledPaisa: number;
   deductedPaisa: number;
-  refundedPaisa: number;
   awaitingCollectionPaisa: number;
   heldByCourierPaisa: number;
 };
@@ -215,20 +234,19 @@ export type CodRow = {
 export const COD_LIST_LIMIT = 200;
 
 /**
- * Orders with COD money still open (awaiting collection after dispatch, or collected and neither settled nor
- * recorded as deducted: the difference to resolve with the courier), oldest
- * first, with the totals over all of them. No customer name, phone or address (routine report, D-10).
+ * Orders with COD money still open, oldest first, with the totals over all of them: on the "to collect" queue (dispatched
+ * or delivered, and not fully paid by COD collected plus verified advance money) or on the "unsettled" one (collected and
+ * neither settled nor recorded as deducted). The same conditions and amounts as those queues and the totals. No customer name, phone or address (routine report, D-10).
  */
 export async function getCodReconciliation(db: Db): Promise<{ generatedAt: Date; rows: CodRow[]; truncated: boolean; outstanding: Outstanding }> {
   return db.transaction(async (tx) => {
     const { rows: now } = await tx.execute<{ now: string }>(sql`select now() as now`);
     const { rows } = await tx.execute<Record<string, string>>(sql`
-      select id, number, created_at, fulfilment_status, payment_status, total_paisa, cod_collected_paisa, cod_settled_paisa, cod_deducted_paisa, refunded_paisa,
-             case when order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered') then total_paisa - cod_collected_paisa else 0 end as awaiting,
-             cod_collected_paisa - cod_settled_paisa - cod_deducted_paisa as held
-        from orders
-       where (order_status = 'confirmed' and fulfilment_status in ('dispatched', 'delivered') and cod_collected_paisa < total_paisa)
-          or cod_settled_paisa + cod_deducted_paisa < cod_collected_paisa
+      select id, number, created_at, fulfilment_status, payment_status, total_paisa, advance_received_paisa, cod_collected_paisa, cod_settled_paisa, cod_deducted_paisa,
+             case when ${queueCondition("awaiting_collection")} then ${amountDuePaisa} else 0 end as awaiting,
+             ${heldByCourierPaisa} as held
+        from ${orders}
+       where ${queueCondition("awaiting_collection")} or ${queueCondition("unsettled")}
        order by created_at, id
        limit ${COD_LIST_LIMIT + 1}`);
     return {
@@ -241,10 +259,10 @@ export async function getCodReconciliation(db: Db): Promise<{ generatedAt: Date;
         fulfilmentStatus: r.fulfilment_status,
         paymentStatus: r.payment_status,
         totalPaisa: exactInteger(r.total_paisa),
+        advancePaisa: exactInteger(r.advance_received_paisa),
         collectedPaisa: exactInteger(r.cod_collected_paisa),
         settledPaisa: exactInteger(r.cod_settled_paisa),
         deductedPaisa: exactInteger(r.cod_deducted_paisa),
-        refundedPaisa: exactInteger(r.refunded_paisa),
         awaitingCollectionPaisa: exactInteger(r.awaiting),
         heldByCourierPaisa: exactInteger(r.held),
       })),

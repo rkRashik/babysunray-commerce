@@ -127,7 +127,9 @@ async function ReportBody({ range, tab }: { range: DateRange | null; tab: Tab })
               <dt className="font-semibold">Order value</dt>
               <dd className="text-gray-700">The total of orders placed, whatever happened to them later. It is not sales, revenue or profit.</dd>
               <dt className="font-semibold">Expected COD</dt>
-              <dd className="text-gray-700">What a verified order should bring in when it is delivered. Expected is not money.</dd>
+              <dd className="text-gray-700">The cash a confirmed order would bring if it is delivered and paid, less what is already paid. Expected is not money. It is not certain either: an order can be cancelled, refused or come back.</dd>
+              <dt className="font-semibold">To collect</dt>
+              <dd className="text-gray-700">An order&apos;s total less the COD already collected and the advance payments you verified, once it is dispatched. A fully prepaid order has nothing to collect.</dd>
               <dt className="font-semibold">Collected</dt>
               <dd className="text-gray-700">Cash the courier took from the customer. It stays with the courier until it is settled to you or recorded as kept by the courier.</dd>
               <dt className="font-semibold">Settled</dt>
@@ -135,7 +137,7 @@ async function ReportBody({ range, tab }: { range: DateRange | null; tab: Tab })
               <dt className="font-semibold">Kept by the courier</dt>
               <dd className="text-gray-700">Fees or deductions you recorded from the courier&apos;s statements.</dd>
               <dt className="font-semibold">Refunded</dt>
-              <dd className="text-gray-700">Money you paid back to customers for returns.</dd>
+              <dd className="text-gray-700">Money you paid back to customers, for returns or for advance payments on cancelled or returned orders. It is not taken off the money received.</dd>
             </dl>
           </details>
           <ScrollArea label="Report section tabs" fade>

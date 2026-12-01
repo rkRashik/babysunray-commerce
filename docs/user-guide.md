@@ -79,7 +79,7 @@ The dashboard answers three questions: what to do next, how the business is doin
   - **Orders placed**: how many, with their order value. This is not money received: an order can still be cancelled or returned.
   - **Refunds paid**: refunds you recorded, on their own; they are not taken off money received.
   - The chart shows money received or orders placed day by day; **Show the figures** lists every number. **What these figures mean** explains each one.
-- **Money not received yet**, as of now: confirmed orders not sent, money couriers still have to collect, and money they collected but still hold. **Advance refunds owed** is what you must pay back. **Records agree** means the payment records and the orders' totals match.
+- **Expected, not received**, as of now, less what is already collected or paid in advance: confirmed orders not sent, orders with couriers, delivered orders whose collection is not recorded, and money couriers collected but still hold. It is **not guaranteed**: an order can be cancelled, refused or come back. Only the amount held by couriers has been paid by customers. **Advance refunds owed** is what you must pay back. **Records agree** means the payment records and the orders' totals match.
 
 There is no profit figure: the system does not record what your stock cost you.
 
@@ -347,7 +347,9 @@ If the reconciliation check ever turns red, the payment records don't match — 
 
 On the **Orders & performance** tab, the bar shows orders by status; **Show the detail tables** opens the counts by source and by each status.
 
-On a phone the tabs are called **Orders**, **COD** and **Inventory**, and each order with COD still open is a small card with all six amounts (total, to collect, collected, held by the courier, settled, kept by the courier).
+On a phone the tabs are called **Orders**, **COD** and **Inventory**, and each order with COD still open is a small card with all seven amounts (total, paid in advance, to collect, collected, held by the courier, settled, kept by the courier).
+
+**To collect** is the order's total less what the courier collected and less the advance payments you verified. A fully prepaid order has nothing to collect and is not on the list; if you undo a verification after it was sent, that amount appears there.
 
 ---
 

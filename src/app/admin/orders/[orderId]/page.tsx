@@ -98,6 +98,16 @@ function OrderProgress({ order }: { order: OrderDetail }) {
 
 const openReturn = (o: OrderDetail) => o.returns.find((r) => r.status === "requested" || r.status === "received" || r.status === "approved");
 
+const PAYMENT_KINDS: Record<OrderDetail["payments"][number]["kind"], string> = {
+  collected: "Courier collected",
+  settled: "Settled",
+  deducted: "Kept by courier",
+  refunded: "Return refunded",
+  advance_received: "Advance verified as received",
+  advance_reversed: "Advance verification undone",
+  advance_refunded: "Advance refunded",
+};
+
 export default async function OrderPage({ params, searchParams }: Props) {
   const principal = await requireAdmin("orders:read");
   // Buttons show only for what this role may do (ADR-0013); every action checks its permission again on the server.
@@ -389,7 +399,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
               <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <Stat term="Order total" value={bdt(order.totalPaisa)} note="What the customer should pay in advance." />
                 <Stat term="Verified as received" value={bdt(order.advanceReceivedPaisa)} note="Only what you checked in your account." tone={order.advanceReceivedPaisa > 0 ? "ok" : undefined} testId="advance-received" />
-                <Stat term="Still due" value={bdt(due)} note={due > 0 ? "Not paid yet. If dispatched like this, the courier collects it." : "Nothing more to pay."} tone={due > 0 ? "wait" : "ok"} testId="advance-due" />
+                <Stat term="Still due" value={bdt(due)} note={due > 0 ? toCollect > 0 ? "Not paid. The courier may collect it." : "Not paid yet. Dispatched only once paid in full." : "Nothing more to pay."} tone={due > 0 ? "wait" : "ok"} testId="advance-due" />
                 <Stat term="Refunded" value={bdt(order.advanceRefundedPaisa)} note="Advance money paid back by hand." testId="advance-refunded" />
               </dl>
               {refundDue > 0 ? (
@@ -538,7 +548,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 {order.payments.map((p) => (
                   <li key={p.id} className="flex flex-wrap justify-between gap-2 py-1.5">
                     <span>
-                      {p.kind === "collected" ? "Courier collected" : p.kind === "settled" ? "Settled" : p.kind === "deducted" ? "Kept by courier" : `Refunded (${p.method === "bank_transfer" ? "bank transfer" : p.method})`} on {p.occurredOn}
+                      {PAYMENT_KINDS[p.kind]}
+                      {p.method ? ` (${p.method === "bank_transfer" ? "bank transfer" : p.method})` : ""} on {p.occurredOn}
                       {p.reference ? ` · ${p.reference}` : ""}
                     </span>
                     <span className="tabular-nums">{bdt(p.amountPaisa)}</span>

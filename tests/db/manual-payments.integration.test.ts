@@ -112,8 +112,10 @@ const submissionOf = async (orderId: string) => (await detail(orderId)).advanceP
 describe("payment methods", () => {
   it("are all off by default, so a website order can only be cash on delivery", async () => {
     expect(await enabledPaymentMethods(db)).toEqual([]);
+    const advanceOrders = () => count(pool, "select count(*) from orders where payment_method <> 'cod'");
+    const before = await advanceOrders();
     await expect(websiteOrder("bkash")).rejects.toMatchObject({ code: "PAYMENT_METHOD_UNAVAILABLE" });
-    expect(await count(pool, "select count(*) from orders where payment_method <> 'cod'")).toBe(0);
+    expect(await advanceOrders()).toBe(before);
   });
 
   it("refuse incomplete or unapproved details, a wallet number that is not a Bangladesh mobile, and bank details without a bank", async () => {

@@ -97,10 +97,19 @@ export const ORDER_QUEUES = {
 export type OrderQueue = keyof typeof ORDER_QUEUES;
 export const isOrderQueue = (value: unknown): value is OrderQueue => typeof value === "string" && Object.hasOwn(ORDER_QUEUES, value);
 
+// The amounts of rules.ts in SQL, one definition for queues, reports and the dashboard. None is cut off at zero: the database
+// checks keep them from being negative, and an amount that broke them must show.
+/** What the customer still owes (rules.ts, amountDue). */
+export const amountDuePaisa = sql`(${orders.totalPaisa} - ${orders.codCollectedPaisa} - ${orders.advanceReceivedPaisa})`;
+/** COD collected that the courier has neither settled nor been recorded as keeping. */
+export const heldByCourierPaisa = sql`(${orders.codCollectedPaisa} - ${orders.codSettledPaisa} - ${orders.codDeductedPaisa})`;
+/** Verified advance money not yet paid back (rules.ts, refundableAdvance). */
+export const refundableAdvancePaisa = sql`least(${orders.advanceReceivedPaisa} - ${orders.advanceRefundedPaisa}, ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} - ${orders.refundedPaisa} - ${orders.advanceRefundedPaisa})`;
+
 const openRequest = sql`exists (select 1 from ${cancellationRequests} where ${cancellationRequests.orderId} = ${orders.id} and ${cancellationRequests.status} = 'open')`;
 // Cancelled, or returned to the shop undelivered, while holding verified advance money not paid back (rules.ts, advanceRefundDue).
 const refundDue = sql`((${orders.orderStatus} = 'cancelled' or (${orders.orderStatus} = 'confirmed' and ${orders.fulfilmentStatus} = 'rto_received'))
-  and ${orders.advanceReceivedPaisa} - ${orders.advanceRefundedPaisa} > 0 and ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} - ${orders.refundedPaisa} - ${orders.advanceRefundedPaisa} > 0)`;
+  and ${refundableAdvancePaisa} > 0)`;
 const referenceToVerify = sql`exists (select 1 from ${advancePayments} where ${advancePayments.orderId} = ${orders.id} and ${advancePayments.status} = 'submitted')`;
 
 export function queueCondition(queue: OrderQueue): SQL {
@@ -121,9 +130,9 @@ export function queueCondition(queue: OrderQueue): SQL {
     case "returning":
       return sql`(${confirmed} and ${orders.fulfilmentStatus} = 'rto')`;
     case "awaiting_collection":
-      return sql`(${confirmed} and ${orders.fulfilmentStatus} in ('dispatched', 'delivered') and ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} < ${orders.totalPaisa})`;
+      return sql`(${confirmed} and ${orders.fulfilmentStatus} in ('dispatched', 'delivered') and ${amountDuePaisa} > 0)`;
     case "unsettled":
-      return sql`(${orders.codSettledPaisa} + ${orders.codDeductedPaisa} < ${orders.codCollectedPaisa})`;
+      return sql`(${heldByCourierPaisa} > 0)`;
     case "payment_to_verify":
       return referenceToVerify;
     case "refund_due":
