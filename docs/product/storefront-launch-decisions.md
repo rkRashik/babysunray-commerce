@@ -46,6 +46,8 @@ What still needs the founder, in the order it is needed. "Recommended" is engine
 | P7 | Invitation and set-password links last 72 hours | Long enough to reach someone, short enough to limit a leaked link | 72 hours, one use | Keep | Confirm or name another lifetime |
 | P8 | Staff password recovery: the Owner sends a one-time set-password link | Without it a staff member who forgets a password can only be disabled; CLAUDE.md lists account recovery as unresolved, so this needs your confirmation | Built: Staff & access, *Email a set-password link* (one use, 72 hours, ends the person's sessions; staff have no recovery codes) | Keep it | Confirm, or tell me to remove the button and its link kind |
 
+**Open since 1 Dec 2026 (P9).** The founder's financial review recommends that only the Owner sees detailed money figures, which would change P2. Nothing is changed until the founder authorises it: the proposal, what every role reads today and the five questions are in [ADR-0014](../adr/0014-finance-visibility.md).
+
 ### Needed before the public launch
 
 | # | Decision | Why it matters | Already approved | Recommended | Trade-off | What you do | Blocks |
