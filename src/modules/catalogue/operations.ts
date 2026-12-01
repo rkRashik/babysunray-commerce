@@ -51,6 +51,18 @@ export async function createProductOnce(db: Db, principal: Principal, idempotenc
   );
 }
 
+/** Starts a draft, with its category when one is chosen, in one commit. A retry with the same key is the same draft. */
+export async function createDraftOnce(db: Db, principal: Principal, idempotencyKey: string, input: NewProduct & { categoryId?: string | null }): Promise<Once<ProductWithVariants>> {
+  const { categoryId, ...product } = input;
+  if (!categoryId) return createProductOnce(db, principal, idempotencyKey, product);
+  return db.transaction(async (tx) => {
+    const created = await createProductOnce(tx, principal, idempotencyKey, product);
+    // A new product is at version 1, so a retry sends the same request.
+    const { value } = await updateProductOnce(tx, principal, `${idempotencyKey}.category`, { productId: created.value.id, expectedVersion: 1, changes: { categoryId } });
+    return { value, replayed: created.replayed };
+  });
+}
+
 export async function createVariantOnce(db: Db, principal: Principal, idempotencyKey: string, input: NewVariant): Promise<Once<Variant>> {
   const user = assertPermission(principal, "catalog:write");
   const request = {

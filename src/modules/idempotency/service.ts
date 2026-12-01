@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/database";
 import { idempotencyRecords } from "@/db/schema";
 import { DomainError, invalidInput } from "../domain-error";
@@ -24,6 +24,19 @@ export function validateIdempotencyKey(raw: unknown): string {
     throw invalidInput("Idempotency-Key", "must be 16 to 128 characters: letters, digits, _ . : -");
   }
   return raw;
+}
+
+/**
+ * Which of this user's keys belong to committed operations. After a lost answer this says what was recorded, without running
+ * anything. A key that is absent may still belong to a request in flight, so the safe next step is the same request again.
+ */
+export async function committedKeys(db: Db, userId: string, keys: string[]): Promise<Set<string>> {
+  if (keys.length === 0) return new Set();
+  const rows = await db
+    .select({ key: idempotencyRecords.idempotencyKey })
+    .from(idempotencyRecords)
+    .where(and(eq(idempotencyRecords.userId, userId), inArray(idempotencyRecords.idempotencyKey, keys.map(validateIdempotencyKey)), isNotNull(idempotencyRecords.result)));
+  return new Set(rows.map((r) => r.key));
 }
 
 /** JSON with object keys sorted at every level, so equal requests have equal text. Plain data only. */

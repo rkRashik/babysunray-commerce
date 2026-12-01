@@ -248,6 +248,15 @@ export async function replaceMeasurements(db: Db, productId: string, expectedVer
   });
 }
 
+/** Size and colour names already used in the shop, offered as choices for a new size. */
+export async function usedSizesAndColours(db: Db): Promise<{ sizes: string[]; colours: string[] }> {
+  const [sizes, colours] = await Promise.all([
+    db.selectDistinct({ value: variants.size }).from(variants).where(sql`${variants.size} is not null`).orderBy(asc(variants.size)).limit(40),
+    db.selectDistinct({ value: variants.colour }).from(variants).where(sql`${variants.colour} is not null`).orderBy(asc(variants.colour)).limit(200),
+  ]);
+  return { sizes: sizes.map((r) => r.value!), colours: colours.map((r) => r.value!) };
+}
+
 export type NewCategory = { slug: string; nameEn?: string | null; nameBn?: string | null };
 
 const categoryNames = (input: { nameEn?: string | null; nameBn?: string | null }) => ({
