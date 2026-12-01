@@ -214,34 +214,34 @@ On the full order page you can create a **tracking link** for the customer. Copy
 
 ### Adding a product
 
-![New product form](images/new-product.png)
-
 1. Go to **Products → Add product**.
-2. Type the **name** first. There are two tabs:
-   - **English** — name and description in English
-   - **Bangla** — নাম ও বিবরণ বাংলায়
-3. The **web address** of the product is made automatically from the name. You can change it under **Web address (advanced)**, but usually you don't need to.
-4. Press **Create draft**.
+2. Type the **name** in English and Bangla (নাম). One of the two is enough to start.
+3. Choose a **category**, or press **New category** to make one; what you typed stays.
+4. The **web address** is made from the name. You can change it here, but not after the product is created.
+5. Press **Create draft**.
 
 A new product is a **draft** — customers can't see it yet.
 
 ### Finishing the product
 
-The product's page starts with an **overview**: the first photo, whether customers can see the product, its price, how many variants it has, the units on hand and available, its category, and **the one thing to do next**, with a button that goes straight there (for example *Next: add a product photo* with **Add photos**). The row of buttons under it jumps to each part of the page.
+The product's page opens on an **overview**: its photo, price, sizes, stock and **the one thing to do next**. Each part of the product is its own page. On a computer the parts are listed beside the work; on a phone the overview lists them and **Overview** brings you back.
 
-On a computer the page has two columns: the work on the left, and **Publishing** on the right, beside it. On a phone Publishing comes after the rest.
+Changes are saved with **Save** at the top, which also says whether anything is unsaved. If you leave with unsaved changes you are asked first.
 
 | Part | What to do |
 |---|---|
-| **Photos** | The photos as customers will see them, the first marked **Main**. **Manage photos** opens the photos page (see below). |
-| **Variants and stock** | Each size/colour is a *variant* with its own code (SKU) and price. **Add a variant** asks for the size, colour and price first, then the SKU; **Suggest a code from the size and colour** fills the SKU in for you (you can change it; it must be unique and cannot be changed later). Write a colour name in **Colour** (for example *Navy*) and the price only in **Price**: a colour that looks like a price is refused. Click a SKU to receive or adjust its stock. **Edit** opens a variant's own page, where you change its size, colour or price, and where **Deactivate this variant** waits behind its own button (it cannot be undone here). |
-| **Size chart** | Measurements in centimetres for each size. **Edit size chart** shows only the measurements in use; tick another (for example *Sleeve*) to add its column, or untick one to remove it when you save. |
-| **Details** | Description, fabric, care instructions, size guidance, category — change them with **Edit details** at the top. If you type something and try to leave without saving, you are asked first. If the category you need does not exist yet, press **New category** beside the category list: it is created and chosen without leaving the page, and what you typed stays. |
-| **Publishing** | Three steps: complete the information, mark it reviewed, publish. A finished step shows a tick. The checklist lists only what is still missing, each with a **Fix** link to where it is done; what is done folds into one **N done** line you can open. |
+| **Name and description** | Name, description, size or age guidance, category, featured. |
+| **Photos** | Add photos one at a time and say what each shows in English and Bangla. The first is the **Main photo**; the star and arrow buttons change the order. **Replace or remove photo N** opens under each photo. |
+| **Sizes and stock** | Tick the sizes, type the colour and price, press **Add rows**, then type the **starting stock** of each (0 if there is none yet). **Save** asks you to confirm the pieces before they are received. Each size gets its own code (SKU): you can change it before saving, never after. Later, **Receive** adds stock, and the pencil changes a draft's size, colour or price. **Deactivate** stops selling a size and cannot be undone. |
+| **Fabric and care** | Fabric and care in both languages, and your confirmation of the fabric. |
+| **Size chart** | Measurements in centimetres for each size. Untick a measurement you do not use. |
+| **Review and publish** | What customers will see, what is still missing (each with **Fix**), your review, and publishing. |
 
-**Archive this product** is under Publishing, behind its own button, because it cannot be undone here.
+**Archive product** is in the **More** menu (three dots), because it cannot be undone here.
 
-**The photos page** shows the photos in the order customers see them, the first one marked **Main photo**. Under each photo: **Show photo N first**, **Move photo N up** and **Move photo N down** change the order with one press. **Edit photo N** opens its English and Bangla descriptions, **Replace** and **Remove**. Add photos one at a time with **Add a photo** beside the grid.
+**If the connection drops while saving sizes or stock**, the page says it could not confirm what was saved. Press **Check what was saved**. If it was not, **Save again** is safe: nothing is counted twice.
+
+**Awaiting first stock** in the menu lists sizes that have never had stock, for whoever receives it.
 
 > **Fabric:** only write what you can prove (the care label or the supplier's paper). Avoid words like "organic" or "100% safe" without proof. Tick the confirmation box once it's correct.
 
@@ -253,11 +253,11 @@ On the product list, each draft shows either **Information complete** or **N mis
 
 ### Publishing
 
-Follow the three steps in the product's **Publishing** card:
+In **Review and publish**:
 
-1. Complete what the checklist asks for.
+1. Complete what is listed under **Still needed**.
 2. Press **Mark the current content as reviewed**.
-3. Press **Publish to the shop**. Until it is possible, the card lists exactly what is still needed.
+3. Press **Publish to the shop**. It appears when nothing is missing.
 
 Publishing only works when everything your **Publication requirements** ask for is filled in. You can **Withdraw from the shop** a published product at any time — it becomes a draft again.
 

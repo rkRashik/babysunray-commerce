@@ -1,37 +1,35 @@
 # BabySunRay Admin design system
 
-Status: Draft — Founder Review. Phase 1 of the Admin rebuild (branch `admin-experience-rebuild`); not approved until the founder accepts it.
+Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23; its first implementation gate (shell and product workspace, branch `admin-experience-rebuild`) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`, "the measured workroom") was rejected and is replaced here.
 
 Purpose: how the private Admin looks and behaves after the rebuild, and how pages not yet rebuilt fit in. The storefront and the guest tracking page keep First Light (`docs/design/storefront-design-system.md`); nothing here changes them.
 
 ## Direction
 
-"The measured workroom". Progress, stock and money read like marks on a child's growth chart or the numerals of a tailor's tape: calibrated scales, not stacked cards in a narrow column.
+A shop counter: a quiet white navigation column, white work surfaces on a pale neutral ground, and one thing to do next.
 
-- A deep cocoa navigation column; crisp white work surfaces on a pale stone ground.
-- Cocoa for the one primary action on a screen.
-- Amber ("the tape") only for progress, selection, the current place and focus. Amber is never small text on white (2.6:1).
-- Scales are the only ornament, and every division counts something: the order tape on the dashboard (one mark per order), the setup and publish-readiness tapes (one division per step or requirement, `Scale` in `src/components/ui/scale.tsx`), and the section rail in the product workspace (one mark per section, filled when complete).
-- Colour is kept to data and state; surfaces stay neutral.
+- Dark cocoa for the one primary action on a screen.
+- Amber only marks: unsaved changes, focus, the current place on a phone. Never small text on white.
+- One surface per job, separated by hairlines. No card inside a card, no decorative scale or gauge. The overview's stock bars are the only graphic and they count pieces.
+- A status is always a word. Colour alone never carries it.
+- Text says what to do or what is true; no technical explanations.
 
 ## Tokens
 
 Defined once in `src/app/globals.css` under `.ad` (the Admin root, `AdminRoot` in `src/components/ui/portal.tsx`) and mapped to Tailwind with `@theme inline`. Only pages inside the Admin root receive values.
 
-| Token | Value | Use | Contrast on white |
-| --- | --- | --- | --- |
-| `background` | #f4f3f0 | Page ground | — |
-| `card` | #ffffff | Work surfaces, popovers | — |
-| `foreground` | #1f1a17 | Text | 16:1 |
-| `muted-foreground` | #635950 | Secondary text | 6.1:1 |
-| `primary` | #2a211c | Primary buttons, selected chips | 15:1 |
-| `border` | #e4e0d9 | Panel and row rules (decorative) | — |
-| `input` | #9c9084 | Field outlines | 3.1:1 |
-| `ring` | #9a5f2b | Focus ring | 5.2:1 |
-| `tape` / `tape-strong` / `tape-soft` | #c28b56 / #a8723f / #f6e7d2 | Progress, marks, selected ground | strong 3.6:1 |
-| `success`, `warning`, `info`, `destructive` | #2f6b4f, #7a5200, #2e5a73, #a63a2b, each with a soft ground | States, always with words | ≥ 5.3:1 |
-| `chart-1` to `chart-4` | cocoa, amber, sage, sky (deep) | Chart series | ≥ 3:1 |
-| `sidebar*` | cocoa column, ivory text, amber current tick | Navigation | — |
+| Token | Value | Use |
+| --- | --- | --- |
+| `background` | #f5f5f3 | Page ground |
+| `card` | #ffffff | Work surfaces, popovers, navigation column (`sidebar`) |
+| `foreground` / `muted-foreground` | #1c1815 / #655f59 | Text, secondary text |
+| `primary` | #332923 | Primary buttons, chosen size chips |
+| `border` / `input` | #e6e3df / #9c9084 | Hairlines / field outlines |
+| `ring` | #8a5a2b | Focus, text links that act |
+| `tape` / `tape-strong` / `tape-soft` | #c28b56 / #a8723f / #f7eee4 | Amber marks and their soft ground |
+| `success`, `warning`, `info`, `destructive` | #2c7349, #80521f, #2e5a73, #b03e2c, each with a soft ground | States, always with words |
+
+Contrast is checked by axe (WCAG 2.1 A and AA) on every rebuilt page at 1440 and 390 px (`tests/e2e/product-workflow.spec.ts`).
 
 Type: Figtree (Latin) and Hind Siliguri (Bangla), self-hosted (`src/app/_design/fonts.ts`); tabular figures for every number. Page title 28 px, panel title 15 px, body 14 px with a pointer and 16 px on phones (no zoom on focus).
 
@@ -47,9 +45,9 @@ shadcn/ui on Radix primitives (`components.json`, `src/components/ui`), written 
 | --- | --- | --- |
 | Button, Badge, Card, Input, Textarea, Label, NativeSelect, Skeleton, Table, Breadcrumbs, Scale | `button.tsx`, `badge.tsx`, `card.tsx`, `input.tsx`, `skeleton.tsx`, `table.tsx`, `breadcrumb.tsx`, `scale.tsx` | NativeSelect is used for form choices: the platform picker on phones, and it submits with the form and keeps typed values after an error. Controls are 44 px tall below the desktop breakpoint, 36 px with a pointer. Breadcrumbs show only the nearest parent on a phone. |
 | Sidebar | `sidebar.tsx` | Collapses to icons (cookie `ad_sidebar`, Ctrl/⌘+B); a left sheet on phones. |
-| Dialog, AlertDialog, Sheet | `dialog.tsx`, `alert-dialog.tsx`, `sheet.tsx` | Rendered inside the Admin root so the tokens and fonts apply. |
+| Dialog, AlertDialog, Sheet | `dialog.tsx`, `alert-dialog.tsx`, `sheet.tsx` | Rendered inside the Admin root so the tokens and fonts apply. Focus returns to whatever opened them (`useReturnFocus`), also when no Trigger is used. |
 | DropdownMenu, Tooltip, Tabs | `dropdown-menu.tsx`, `tooltip.tsx`, `tabs.tsx` | |
-| Toaster and saved notices | `sonner.tsx` | One notice slot (`role="status"`): a new notice replaces the last. Bottom right above sticky save bars on a desktop; under the top bar on a phone. Once shown, `done` leaves the address (history replace), so a refresh does not repeat it. |
+| Toaster and saved notices | `sonner.tsx` | One notice slot (`role="status"`): a new notice replaces the last. At the foot of the navigation column on a desktop, above the bottom bar on smaller screens, always under dialogs and panels. Errors are never a toast. Once shown, `done` leaves the address (history replace), so a refresh does not repeat it. |
 
 Admin building blocks: `ActionForm` and its fields (`src/app/admin/_components/action-form.tsx`) now use these components. A `confirm` question opens an AlertDialog (focus on Cancel, Escape cancels) instead of the browser's `confirm()`; `danger` draws the confirming button as destructive. When an error message names a field by its label, that field is marked invalid, shows the message beneath it and takes focus; the summary alert stays.
 
@@ -59,17 +57,22 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one se
 
 - Shell (`src/app/admin/_components/shell.tsx`): navigation column, sticky top bar (breadcrumbs, search and go-to with Ctrl/⌘+K, shop preview, account menu), staging band, phone bottom bar with Menu. `design="new"` pages use the full width (up to 1600 px); `design="legacy"` keeps a page's First Light components (`.of`) at its old width, drawn in the new palette.
 - Dashboard: the period switch in the title row; the order tape across the top; then one work surface divided by hairlines (the period's figures led by scale, money received first, with the one chart beside them; the latest orders; stock), and a side column with the attention queue as a ruled list and a second surface for money not yet received and the catalogue. On a phone the attention queue comes first.
-- Product workspace (`src/app/admin/products/_components/product-workspace.tsx`, `_lib/workspace.ts`): one frame for every section of a product. A header with the product, its status, a publish-readiness tape and the next action; a section rail (Overview, Details, Photos, Sizes and prices, Size chart, Review and publish), each a real route with its own state. Details edits English and Bangla side by side, with a save bar that shows unsaved changes and an in-page dialog before leaving or discarding them.
+- New product (`src/app/admin/products/new`): name, category and web address; everything else follows on the product's page.
+- Product workspace (`src/app/admin/products/_components/product-workspace.tsx`, `_lib/workspace.ts`): one frame for every section of a product, each a real route: Overview, Name and description, Photos, Sizes and stock, Fabric and care, Size chart, Review and publish. A sticky header holds the name, the status and the section's Save, Discard and "Unsaved changes". From 1200 px the sections are listed beside the work; below that the overview lists them and each section links back. Saving stays in the section.
+- Unsaved changes (`src/app/admin/_components/unsaved.tsx`): links, Back, the command palette and other forms on the page ask "Leave without saving?" in the page; closing the tab asks through the browser.
+- Sizes and stock (`sizes-editor.tsx`): saved sizes with their stock, and new rows with price and starting stock. An empty starting stock is asked for, never assumed; 0 is allowed and leaves the size awaiting its first stock. Pieces are confirmed before they are received. A saved SKU and a saved web address are shown, never edited; deactivating a size is irreversible and says so.
+- An outcome that is not known is shown as exactly that: the rows lock, balances and totals on the page read "not confirmed", and "Check what was saved" reads what the server committed. A retry reuses the same idempotency keys, also after a reload (kept in this browser tab's session storage).
+- Awaiting first stock (`/admin/awaiting-stock`): for those who may receive stock, every size on sale that has never had a stock movement.
 
 ## Rebuild status
 
 | Area | State |
 | --- | --- |
-| Shell, dashboard, new product, product workspace (Overview, Details, Sizes and prices, Size chart, Review and publish) | Rebuilt (Phase 1) |
-| Product photos | Inside the workspace; its photo manager is still First Light (Phase 2) |
-| Every other Admin page | First Light components in the new palette, inside the new shell (Phases 2 to 4) |
+| Shell and navigation, new product, every section of the product workspace, awaiting first stock | Rebuilt to Concept A (Gate 1) |
+| Dashboard | Phase 1 layout in the new palette; not migrated (next gate, not started) |
+| Product list, every other Admin page | First Light components in the new palette, inside the new shell |
 
-The `.ad .of` rules in `globals.css` that redraw First Light components are removed page by page as pages move to `src/components/ui`. The leave-page confirmation on settings pages still uses the browser's dialog (`useLeaveGuard`); only the product details editor uses the in-page one.
+The `.ad .of` rules in `globals.css` that redraw First Light components are removed page by page as pages move to `src/components/ui`. Leaving settings pages with unsaved changes still uses the browser's dialog (`useLeaveGuard`).
 
 ## Dependencies (founder pre-approved for this rebuild)
 
