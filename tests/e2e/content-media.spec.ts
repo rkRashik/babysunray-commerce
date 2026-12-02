@@ -119,14 +119,19 @@ test("a missing category is created from the edit page without losing typed chan
   await page.goto("/admin/categories");
   const row = page.getByTestId(`category-${slug}`);
   await expect(row.getByTestId("category-count")).toHaveText("0 published · 1 draft");
+  // A category is a row of facts; only Edit opens its names, in a dialog that asks before dropping a typed change.
   await expect(row.getByRole("textbox")).toHaveCount(0);
   await row.getByText("Fictional Inline Sets").first().click();
-  await expect(row.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await row.getByRole("button", { name: /^Edit/ }).click();
-  await row.getByLabel(/^Name \(English\)/).fill("Fictional Inline Sets 2");
-  await row.getByRole("button", { name: "Cancel" }).click();
-  await expect(row.getByRole("textbox")).toHaveCount(0);
+  const edit = page.getByRole("dialog", { name: /^Edit Fictional Inline Sets/ });
+  await edit.getByLabel(/^Name \(English\)/).fill("Fictional Inline Sets 2");
+  await edit.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit.getByText("Close without saving what you typed?")).toBeVisible();
+  await edit.getByRole("button", { name: "Discard changes" }).click();
+  await expect(edit).toBeHidden();
   await expect(row).toContainText("Fictional Inline Sets");
+  await expect(row).not.toContainText("Fictional Inline Sets 2");
   await expect(row.getByRole("button", { name: /^Edit/ })).toBeFocused();
 });
 

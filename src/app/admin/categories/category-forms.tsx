@@ -1,14 +1,14 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { suggestSlug } from "./slug-suggestion";
-import { ActionForm, CancelEdit, Field } from "../_components/action-form";
-import { LanguageStatus } from "../_components/content";
-import { useLeaveGuard } from "../_components/editable-section";
+import { useRef } from "react";
+import { Badge } from "@/components/ui/badge";
+import { ActionForm, Field } from "../_components/action-form";
+import { FormDialog } from "../_components/form-dialog";
 import { updateCategoryAction } from "../content-actions";
+import { suggestSlug } from "./slug-suggestion";
 
-/** The new-category fields: the web address follows the English name until the Owner types one. */
+/** The new-category fields: the web address follows the English name until it is typed by hand. */
 export function NewCategoryFields() {
   const box = useRef<HTMLDivElement>(null);
   const touched = useRef(false);
@@ -20,7 +20,7 @@ export function NewCategoryFields() {
     if (slug) slug.value = suggestSlug(target.value);
   }
   return (
-    <div ref={box} onInput={changed} className="grid gap-3 sm:grid-cols-2">
+    <div ref={box} onInput={changed} className="grid gap-4 sm:grid-cols-2">
       <Field name="nameEn" label="Name (English)" maxLength={100} hint="A name in English or Bangla is required." />
       <Field name="nameBn" label="Name (Bangla)" maxLength={100} lang="bn" />
       <div className="sm:col-span-2">
@@ -30,81 +30,49 @@ export function NewCategoryFields() {
   );
 }
 
-const DISCARD = "Discard your changes? Nothing you changed here will be saved.";
+type Category = { id: string; slug: string; nameEn: string | null; nameBn: string | null; version: number };
+
+/** A missing name, said in words. */
+const Missing = ({ language }: { language: string }) => (
+  <Badge tone="warning" className="font-medium">
+    No {language} name
+  </Badge>
+);
 
 /**
- * One category: its names and web address as text, with Edit. Only Edit turns it into a form (a click elsewhere on the
- * row never does); Cancel and leaving the page ask before typed changes are lost. The form keeps its version check.
+ * One category as a row of facts. Its names change only in the Edit dialog, which keeps the version check and asks before
+ * closing over typed changes; its web address never changes. Nothing here deletes or hides a category.
  */
-export function CategoryItem({
-  category,
-  counts,
-  idempotencyKey,
-}: {
-  category: { id: string; slug: string; nameEn: string | null; nameBn: string | null; version: number };
-  counts: { drafts: number; published: number };
-  idempotencyKey: string;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const restore = useRef(false);
-  useLeaveGuard(editing && dirty);
-  useEffect(() => {
-    if (editing) body.current?.querySelector<HTMLElement>("input:not([type=hidden])")?.focus();
-    else if (restore.current) editButton.current?.focus();
-    restore.current = false;
-  }, [editing]);
-  const cancel = () => {
-    if (dirty && !window.confirm(DISCARD)) return;
-    restore.current = true;
-    setDirty(false);
-    setEditing(false);
-  };
+export function CategoryRow({ category, counts, idempotencyKey }: { category: Category; counts: { drafts: number; published: number }; idempotencyKey: string }) {
   const total = counts.drafts + counts.published;
+  const name = category.nameEn ?? category.nameBn ?? category.slug;
   return (
-    <li className="py-3.5 first:pt-0 last:pb-0" data-testid={`category-${category.slug}`} data-editing={editing ? "true" : undefined}>
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">{category.nameEn ?? <span lang="bn">{category.nameBn}</span>}</p>
-          {category.nameEn && category.nameBn ? (
-            <p lang="bn" className="text-[0.9375rem] text-gray-700">
-              {category.nameBn}
-            </p>
-          ) : null}
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
-            <span className="font-mono text-[0.8125rem]">{category.slug}</span>
-            <LanguageStatus en={category.nameEn} bn={category.nameBn} />
-          </p>
-        </div>
-        <p className="text-sm text-gray-700 tabular-nums" data-testid="category-count">
-          {total === 0 ? "No products" : `${counts.published} published · ${counts.drafts} ${counts.drafts === 1 ? "draft" : "drafts"}`}
-        </p>
-        {editing ? (
-          <span className="of-pill" data-tone="wait">
-            Editing
+    <li className="grid gap-x-4 gap-y-1.5 px-5 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_9.5rem_auto] md:items-center" data-testid={`category-${category.slug}`}>
+      <p className="min-w-0 font-medium break-words">{category.nameEn ?? <Missing language="English" />}</p>
+      <p lang="bn" className="min-w-0 break-words">
+        {category.nameBn ?? (
+          <span lang="en">
+            <Missing language="Bangla" />
           </span>
-        ) : (
-          <button ref={editButton} type="button" onClick={() => setEditing(true)} className="of-btn of-btn-line of-btn-sm">
-            <Pencil aria-hidden="true" size={15} />
-            Edit<span className="sr-only"> {category.nameEn ?? category.nameBn ?? category.slug}</span>
-          </button>
         )}
+      </p>
+      <p className="min-w-0 font-mono text-[0.8125rem] break-all text-muted-foreground">
+        <span className="sr-only">Web address: </span>
+        {category.slug}
+      </p>
+      <p className="text-sm tabular-nums" data-testid="category-count">
+        {total === 0 ? <span className="text-muted-foreground">No products</span> : `${counts.published} published · ${counts.drafts} ${counts.drafts === 1 ? "draft" : "drafts"}`}
+      </p>
+      <div className="md:justify-self-end">
+        <FormDialog key={`${category.id}-${category.version}`} label="Edit" name={name} icon={<Pencil aria-hidden="true" />} size="sm" title={`Edit ${name}`} description={`The web address stays ${category.slug}. Products in this category show the new names at once.`}>
+          <ActionForm action={updateCategoryAction} idempotencyKey={idempotencyKey} hidden={{ categoryId: category.id, version: String(category.version) }} submitLabel="Save names">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field name="nameEn" label={`Name (English) of ${category.slug}`} shortLabel="Name (English)" maxLength={100} defaultValue={category.nameEn ?? ""} />
+              <Field name="nameBn" label={`Name (Bangla) of ${category.slug}`} shortLabel="Name (Bangla)" maxLength={100} lang="bn" defaultValue={category.nameBn ?? ""} />
+            </div>
+          </ActionForm>
+        </FormDialog>
       </div>
-      {editing ? (
-        <div ref={body} onInput={() => setDirty(true)} className="mt-3 rounded-xl border border-gray-200 bg-[var(--color-sf-paper)] p-4">
-          <CancelEdit.Provider value={cancel}>
-            <ActionForm action={updateCategoryAction} idempotencyKey={idempotencyKey} hidden={{ categoryId: category.id, version: String(category.version) }} submitLabel="Save names">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field name="nameEn" label={`Name (English) of ${category.slug}`} maxLength={100} defaultValue={category.nameEn ?? ""} />
-                <Field name="nameBn" label={`Name (Bangla) of ${category.slug}`} maxLength={100} lang="bn" defaultValue={category.nameBn ?? ""} />
-              </div>
-              <p className="text-[0.8125rem] text-gray-600">The web address stays {category.slug}. Products in this category show the new names at once.</p>
-            </ActionForm>
-          </CancelEdit.Provider>
-        </div>
-      ) : null}
     </li>
   );
 }

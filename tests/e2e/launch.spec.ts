@@ -94,7 +94,7 @@ test("product reviews: the queue, a review on the product page, outdated after a
   await expect(row.getByRole("link", { name: "Customer preview" })).toHaveAttribute("href", `/admin/storefront-preview/en/products/${product.slug}`);
   await expectNoAxeViolations(page);
 
-  await row.getByRole("link", { name: product.nameEn }).click();
+  await row.getByRole("link", { name: product.nameEn, exact: true }).click();
   await openSection(page, "Review and publish");
   await expect(page.getByTestId("review-state")).toHaveText("Not reviewed yet.");
   await page.getByRole("button", { name: "Mark the current content as reviewed" }).click();
