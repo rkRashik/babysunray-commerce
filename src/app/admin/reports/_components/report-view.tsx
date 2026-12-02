@@ -300,15 +300,15 @@ function CodCards({ rows, order }: { rows: CodRow[]; order: (r: CodRow) => React
             {order(r)}
             <span className="text-right text-sm text-muted-foreground">{where(r)}</span>
           </div>
-          <dl className="grid grid-cols-2 gap-x-4 text-sm tabular-nums">
+          <dl className="grid grid-cols-2 gap-x-4 pt-1 tabular-nums">
             {(
               [
                 ["To collect", r.awaitingCollectionPaisa],
                 ["Held by courier", r.heldByCourierPaisa],
               ] as const
             ).map(([term, paisa]) => (
-              <div key={term} className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">{term}</dt>
+              <div key={term}>
+                <dt className="text-xs text-muted-foreground">{term}</dt>
                 <dd className="font-semibold">{bdt(paisa)}</dd>
               </div>
             ))}
