@@ -1,7 +1,8 @@
 "use client";
 
-import { Search } from "lucide-react";
-import { useRef, useTransition } from "react";
+import { Search, SlidersHorizontal } from "lucide-react";
+import { useId, useRef, useState, useTransition } from "react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
 import { useAutoSubmit } from "../../_components/auto-submit";
@@ -31,6 +32,10 @@ export function OrderFilters({
 }) {
   const ref = useRef<HTMLFormElement>(null);
   const [pending, start] = useTransition();
+  // On a phone the status and dates fold behind one button, open while one of them is in use; from a laptop up they are always shown.
+  const applied = [status, from, to].filter(Boolean).length;
+  const [open, setOpen] = useState(applied > 0);
+  const more = useId();
   useAutoSubmit(ref);
   return (
     <form
@@ -55,6 +60,11 @@ export function OrderFilters({
           <Input id="order-search" name="q" type="search" defaultValue={term} maxLength={100} autoComplete="off" className="pl-9" aria-describedby="order-search-hint" placeholder="Number, name or phone" />
         </div>
       </div>
+      <Button type="button" variant="outline" className="sm:col-span-2 lg:hidden" aria-expanded={open} aria-controls={more} onClick={() => setOpen(!open)}>
+        <SlidersHorizontal aria-hidden="true" />
+        {open ? "Hide filters" : applied ? `Filters (${applied})` : "Status and dates"}
+      </Button>
+      <div id={more} className={cn("contents", !open && "max-lg:hidden")}>
       <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-1">
         <Label htmlFor="order-status">Order status</Label>
         <NativeSelect id="order-status" name="status" defaultValue={status}>
@@ -77,6 +87,7 @@ export function OrderFilters({
       <Button type="submit" variant="outline" disabled={pending} className="sm:col-span-2 lg:col-span-1">
         {pending ? "Searching…" : "Search"}
       </Button>
+      </div>
       <p id="order-search-hint" className="sr-only">
         An order number such as ORD-000042, a full mobile number or part of a name. The list updates as you type. A name or phone number is never put in the page address.
       </p>

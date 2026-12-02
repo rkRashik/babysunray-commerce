@@ -88,7 +88,7 @@ export default async function StockCountPage({ params, searchParams }: Props) {
       {draft ? (
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <Panel id="enter" title="Enter counted units" aside={<span className="text-xs text-muted-foreground">Leave a SKU empty if you did not count it</span>}>
-            <ActionForm action={recordCountsAction} idempotencyKey={randomUUID()} hidden={{ ...hidden, ...ids }} submitLabel="Save counts" className="space-y-0 [&>button]:sticky [&>button]:bottom-[calc(var(--ad-bar-h)+1rem)] [&>button]:mx-5 [&>button]:my-4 [&>button]:shadow-pop lg:[&>button]:bottom-4" keepsUnsaved>
+            <ActionForm action={recordCountsAction} idempotencyKey={randomUUID()} hidden={{ ...hidden, ...ids }} submitLabel="Save counts" className="space-y-0 [&_input]:scroll-mb-36 [&>button]:sticky [&>button]:bottom-[calc(var(--ad-bar-h)+env(safe-area-inset-bottom,0px)+0.75rem)] [&>button]:z-10 [&>button]:mx-5 [&>button]:my-4 [&>button]:shadow-pop lg:[&_input]:scroll-mb-20 lg:[&>button]:bottom-4" keepsUnsaved>
               <LiveDifference>
                 <ul className="divide-y border-y" aria-label="SKUs in this count">
                   {count.lines.map((l, i) => (

@@ -135,10 +135,10 @@ function Exception({ order, now }: { order: Row; now: Date }) {
   return null;
 }
 
-function QuickAction({ order, step, returnTo, idempotencyKey, wide = false }: { order: Row; step: Step; returnTo: string; idempotencyKey: string; wide?: boolean }) {
+function QuickAction({ order, step, returnTo, idempotencyKey }: { order: Row; step: Step; returnTo: string; idempotencyKey: string }) {
   if (step.kind === "link")
     return (
-      <Button asChild size="sm" variant="outline" className={wide ? "w-full" : undefined}>
+      <Button asChild size="sm" variant="outline">
         <Link prefetch={false} href={`/admin/orders/${order.id}`} aria-label={`${step.label}: ${formatOrderNumber(order.number)}`}>
           {step.label}
         </Link>
@@ -153,7 +153,6 @@ function QuickAction({ order, step, returnTo, idempotencyKey, wide = false }: { 
       confirm={step.confirm}
       variant={step.action === "confirm" ? "secondary" : "primary"}
       compact
-      className={wide ? "[&_button]:w-full" : undefined}
     />
   );
 }
@@ -447,7 +446,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               </div>
               <ul aria-label="Orders" className="divide-y lg:hidden">
                 {rows.map(({ o, step, key }) => (
-                  <li key={o.id} className="space-y-2 px-4 py-3.5">
+                  <li key={o.id} className="space-y-1.5 px-4 py-3">
                     <div className="flex items-center justify-between gap-3">
                       <span className="flex min-w-0 items-center gap-0.5">
                         <Link prefetch={false} href={`/admin/orders/${o.id}`} className="inline-flex min-h-11 items-center font-semibold text-foreground underline-offset-4 hover:underline">
@@ -464,9 +463,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{placedAt.format(o.createdAt)}</span>
                     </div>
-                    <StateBadges order={o} />
-                    <Exception order={o} now={now} />
-                    <QuickAction order={o} step={step} returnTo={returnTo} idempotencyKey={key} wide />
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <StateBadges order={o} />
+                        <Exception order={o} now={now} />
+                      </div>
+                      <div className="shrink-0">
+                        <QuickAction order={o} step={step} returnTo={returnTo} idempotencyKey={key} />
+                      </div>
+                    </div>
                   </li>
                 ))}
               </ul>

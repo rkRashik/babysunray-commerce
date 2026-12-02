@@ -204,6 +204,21 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const toCollect = order.toCollectPaisa;
   const today = dhakaToday(now);
   const windowEnd = order.deliveredAt ? returnWindowEnd(order.deliveredAt) : null;
+  // What closing still waits for, from the same conditions as the rules (rules.ts, allowedActions "close"), in this order's terms:
+  // a parcel that came back owes nothing, so it never waits for money to be collected.
+  const waitingPieces = order.quarantine.filter((q) => q.status === "awaiting_inspection").reduce((n, q) => n + q.quantity, 0);
+  const closeWaits = [
+    windowEnd && now.getTime() <= windowEnd.getTime() ? `the 7-day return window ends on ${formatTime(windowEnd)}` : null,
+    order.dueStatus === "due" && due > 0 ? `${bdt(due)} still to collect is collected` : null,
+    order.dueStatus === "returned_in_full" ? "the unresolved money below is resolved" : null,
+    finance && finance.unsettledPaisa > 0 ? `the ${bdt(finance.unsettledPaisa)} the courier collected is settled to you or recorded as kept by it` : null,
+    current ? "the open return is finished" : null,
+    waitingPieces ? `${waitingPieces} returned ${waitingPieces === 1 ? "piece is" : "pieces are"} inspected` : null,
+    order.fulfilmentStatus === "rto_received" && (finance ? finance.refundDuePaisa > 0 : order.holdsAdvance) ? (finance ? `the advance refund of ${bdt(finance.refundDuePaisa)} is recorded` : "the Owner records the advance refund") : null,
+  ].filter((x): x is string => x !== null);
+  // Closing guidance replaces "nothing to do": it says what the order still waits for.
+  const closeHint = (order.fulfilmentStatus === "delivered" || order.fulfilmentStatus === "rto_received") && order.orderStatus === "confirmed" && !allowed.has("close");
+  if (closeWaits.length === 0) closeWaits.push("the Owner completes this order's money records");
   const steps = can("orders:write") ? STEPS.filter((b) => allowed.has(b.action) && (b.action !== "cancel" || !order.holdsAdvance || can("payments:verify"))) : [];
   const primary = steps.filter((b) => !b.secondary);
   const secondary = steps.filter((b) => b.secondary);
@@ -293,7 +308,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                   <ActionForm key={b.action} action={orderTransitionAction} idempotencyKey={randomUUID()} hidden={{ ...ref, action: b.action }} submitLabel={b.label} confirm={b.confirm} />
                 ))}
               </div>
-            ) : !request && order.orderStatus !== "cancelled" && order.fulfilmentStatus !== "rto" ? (
+            ) : !request && order.orderStatus !== "cancelled" && order.fulfilmentStatus !== "rto" && !closeHint ? (
               <p className="text-sm text-muted-foreground">
                 {canRecordMoney ? (
                   <>
@@ -323,13 +338,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 Record the delivery when you know the parcel arrived, from the courier or the customer. No courier system is connected, so nothing here confirms a delivery by itself.
               </p>
             ) : null}
-            {(delivered || order.fulfilmentStatus === "rto_received") && order.orderStatus === "confirmed" && !allowed.has("close") ? (
+            {closeHint ? (
               <p className="text-sm" data-testid="close-hint">
-                {windowEnd && now.getTime() <= windowEnd.getTime() ? <>Can be closed after {formatTime(windowEnd)}, when the 7-day return window has ended. </> : null}
-                {delivered && due > 0 && order.dueStatus === "due" ? <strong>{bdt(due)} is still to collect, so this order stays open. </strong> : null}
-                <span className="text-muted-foreground">
-                  Closing needs the full amount collected or verified in advance, every collected amount settled or recorded as kept by the courier, no open return and nothing awaiting inspection.
-                </span>
+                {order.fulfilmentStatus === "rto_received" ? <>Nothing is owed for this returned parcel. </> : null}
+                Can be closed once {closeWaits.join("; ")}.
               </p>
             ) : null}
             {order.dueStatus === "returned_in_full" ? (

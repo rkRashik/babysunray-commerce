@@ -108,7 +108,7 @@ test("delivery charges, an assisted order, reservation, verification, packing, d
   await expect(dimension(page, "payment")).toHaveText("Settled");
   // Settled, but delivered today: the order stays open until the 7-day return window has ended.
   await expect(page.getByRole("region", { name: "Next step" })).not.toContainText("Close order");
-  await expect(page.getByTestId("close-hint")).toContainText("Can be closed after");
+  await expect(page.getByTestId("close-hint")).toContainText("Can be closed once the 7-day return window ends on");
   const db = await testDatabase();
   try {
     await db.query("update orders set delivered_at = now() - interval '7 days 1 minute' where id = $1", [orderUrl.split("/").at(-1)]);
@@ -312,6 +312,11 @@ test("RTO: the returned parcel goes to inspection, and only a passed inspection 
   await expect(progress.locator("[data-done=true]")).toHaveCount(3);
   await step(page, "Receive returned parcel into inspection");
   await expect(page.getByTestId("inspection-status")).toHaveText("Awaiting inspection");
+  // Closing guidance says what this returned parcel really waits for: the inspection, never money to collect.
+  const hint = page.getByTestId("close-hint");
+  await expect(hint).toContainText("Nothing is owed for this returned parcel.");
+  await expect(hint).toContainText("2 returned pieces are inspected");
+  await expect(hint).not.toContainText("collect");
   await expect(progress.locator("[data-done=true]")).toHaveCount(4);
   await expect(progress.locator("[aria-current=step]")).toContainText("Closed (next)");
   expect(await stock(page, sku)).toMatchObject({ onHand: "0" });
@@ -325,6 +330,9 @@ test("RTO: the returned parcel goes to inspection, and only a passed inspection 
   await inspection.getByLabel("Inspection note").fill("Sealed, tags on");
   await inspection.getByRole("button", { name: "Passed: back to stock" }).click();
   await expect(page.getByTestId("inspection-status")).toHaveText("Passed: back in stock");
+  // Inspected, nothing owed, nothing collected: the order can be closed.
+  await expect(page.getByRole("region", { name: "Next step" }).getByRole("button", { name: "Close order" })).toBeVisible();
+  await expect(page.getByTestId("close-hint")).toHaveCount(0);
   expect(await stock(page, sku)).toMatchObject({ onHand: "2" });
   await expect(page.getByRole("table")).toContainText("Returned to stock");
 });
