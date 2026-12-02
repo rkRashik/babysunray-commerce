@@ -119,6 +119,24 @@ test("operations review screenshots (opt-in: OPS_SHOTS_DIR)", async ({ browser, 
     await page.keyboard.press("Escape");
   }
 
+  // Contextual work in dialogs and side panels: receiving stock, the quick view, editing a category, starting a count.
+  const opened = async (name: string, url: string, open: () => Promise<void>) => {
+    if (ONLY && !ONLY.test(name)) return;
+    for (const width of ["desktop", "phone"] as const) {
+      const [w, h] = WIDTHS[width];
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(url);
+      await open();
+      await page.getByRole("dialog").first().waitFor();
+      await shoot(page, path.join(OUT!, `${name}-${w}.png`), false);
+      await page.keyboard.press("Escape");
+    }
+  };
+  await opened("receive-stock", `/admin/inventory?q=${encodeURIComponent(sku)}`, () => page.locator('button[aria-label^="Receive stock for"]:visible').first().click());
+  await opened("quick-view", "/admin/orders", () => page.locator("[data-quickview]:visible").first().click());
+  await opened("category-edit", "/admin/categories", () => page.locator("button:visible", { hasText: /^Edit/ }).first().click());
+  await opened("start-count", "/admin/stock-counts", () => page.getByRole("button", { name: "Start count" }).click());
+
   // What each staff role meets.
   for (const role of ["manager", "orders", "inventory", "catalogue"] as const) {
     if (ONLY && !ONLY.test(`role-${role}`)) continue;

@@ -85,7 +85,9 @@ describe("what each role is given", () => {
     // Not read, not only hidden: no money, order or customer word anywhere in what a role without them receives.
     for (const role of ["catalogue", "inventory"] as const) {
       const text = JSON.stringify(parts.find(([r]) => r === role)![1]);
-      for (const word of ["Paisa", "ORD", "orderStatus", "paymentMethod", "settled"]) expect(text, `${role}: ${word}`).not.toContain(word);
+      for (const word of ["Paisa", "orderStatus", "paymentMethod", "settled"]) expect(text, `${role}: ${word}`).not.toContain(word);
+      // An order number (ORD-000042), not any SKU that happens to contain those letters (a fixture's APIORD-ROMPER-2).
+      expect(text, `${role}: order number`).not.toMatch(/ORD-\d{6}/);
     }
     const ordersText = JSON.stringify(parts.find(([r]) => r === "orders")![1]);
     // As a field, whatever its ending; an order's own payment status ("settled") is order work, not a money figure.

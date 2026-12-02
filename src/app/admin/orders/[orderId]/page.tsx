@@ -188,7 +188,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const due = order.amountDuePaisa;
   // A cancelled order and a parcel that came back undelivered owe nothing, whatever was not paid (a late transfer can still be
   // recorded, and paid back). Only a delivered order is still owed its amount due.
-  const notOwed = order.orderStatus === "cancelled" ? "cancelled" : order.fulfilmentStatus === "rto" || order.fulfilmentStatus === "rto_received" ? "returned" : null;
+  const notOwed = order.dueStatus === "cancelled" ? "cancelled" : order.dueStatus === "returned_undelivered" ? "returned" : null;
+  // A late advance transfer can still be verified on a cancelled order (it is money that arrived): the Owner's forms cap at
+  // what is unpaid of the total, not at what is owed now.
+  const unresolved = order.dueStatus === "returned_in_full" ? "Unresolved: every item came back." : undefined;
+  const unpaid = finance ? order.totalPaisa - finance.codCollectedPaisa - finance.advanceReceivedPaisa : due;
   const refundDue = finance?.refundDuePaisa ?? 0;
   const ref = { orderId: order.id, version: String(order.version) };
   const overdue = verificationOverdue(order, now);
@@ -205,10 +209,6 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const secondary = steps.filter((b) => b.secondary);
   const canRecordMoney = Boolean(finance) && can("payments:record") && (allowed.has("record_collection") || allowed.has("record_settlement"));
   const method = order.paymentMethod === "cod" ? null : METHOD_LABELS[order.paymentMethod].en;
-  // Every unit came back through completed returns and nothing was received: what is still owed is a founder decision.
-  const returnedUnits = new Map<string, number>();
-  for (const r of order.returns.filter((r) => r.kind === "return" && r.status === "completed")) for (const i of r.items) returnedUnits.set(i.orderItemId, (returnedUnits.get(i.orderItemId) ?? 0) + i.quantity);
-  const allReturned = order.items.every((i) => (returnedUnits.get(i.id) ?? 0) >= i.quantity);
   const delivered = order.fulfilmentStatus === "delivered";
   const showReturns = allowed.has("create_return") || order.returns.length > 0;
   const showCod = order.paymentMethod === "cod" || toCollect > 0 || Boolean(finance && (finance.codCollectedPaisa || finance.codSettledPaisa));
@@ -326,16 +326,16 @@ export default async function OrderPage({ params, searchParams }: Props) {
             {(delivered || order.fulfilmentStatus === "rto_received") && order.orderStatus === "confirmed" && !allowed.has("close") ? (
               <p className="text-sm" data-testid="close-hint">
                 {windowEnd && now.getTime() <= windowEnd.getTime() ? <>Can be closed after {formatTime(windowEnd)}, when the 7-day return window has ended. </> : null}
-                {delivered && due > 0 ? <strong>{bdt(due)} is still to collect, so this order stays open. </strong> : null}
+                {delivered && due > 0 && order.dueStatus === "due" ? <strong>{bdt(due)} is still to collect, so this order stays open. </strong> : null}
                 <span className="text-muted-foreground">
                   Closing needs the full amount collected or verified in advance, every collected amount settled or recorded as kept by the courier, no open return and nothing awaiting inspection.
                 </span>
               </p>
             ) : null}
-            {delivered && due > 0 && allReturned && order.returns.length ? (
+            {order.dueStatus === "returned_in_full" ? (
               <Note tone="wait" testId="returned-unpaid">
-                Every item came back through a completed return and nothing was received for it. Whether anything is still owed, such as the delivery charge, has no rule yet: the order stays open and
-                listed until you record what arrived. Nothing is written off by itself.
+                <strong>Unresolved: every item came back, and {bdt(due)} of this order was never received.</strong> This is not ordinary cash on delivery to collect. Whether anything is still owed, such
+                as the delivery charge, has no rule yet: the order stays open and listed until you record what really arrived. Nothing is written off by itself.
               </Note>
             ) : null}
             {order.orderStatus === "closed" && toCollect > 0 ? (
@@ -553,7 +553,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                         {a.status === "submitted" && can("payments:verify") && allowed.has("record_advance") ? (
                           <div className="grid gap-4 border-t pt-3 sm:grid-cols-2">
                             <ActionForm action={verifyAdvanceAction} idempotencyKey={randomUUID()} hidden={{ ...ref, advancePaymentId: a.id }} submitLabel="Verify: money received">
-                              <Field name="amountTaka" label="Amount that arrived (BDT)" required inputMode="decimal" defaultValue={formatPaisa(due)} hint={`At most ${bdt(due)} still due. Enter less if less arrived.`} />
+                              <Field name="amountTaka" label="Amount that arrived (BDT)" required inputMode="decimal" defaultValue={formatPaisa(unpaid)} hint={`At most ${bdt(unpaid)} unpaid. Enter less if less arrived.`} />
                               <Field name="receivedOn" label="Date it arrived" required defaultValue={today} hint="YYYY-MM-DD, as on your statement." />
                             </ActionForm>
                             <ActionForm action={rejectReferenceAction} idempotencyKey={randomUUID()} hidden={{ ...ref, advancePaymentId: a.id }} submitLabel="Reject reference" variant="secondary">
@@ -597,7 +597,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                       <ActionForm action={verifyAdvanceAction} idempotencyKey={randomUUID()} hidden={ref} submitLabel="Record verified payment">
                         <Choice name="method" legend="Received by" defaultValue={order.paymentMethod} options={MANUAL_METHODS.map((m) => ({ value: m, label: METHOD_LABELS[m].en }))} />
                         <Field name="reference" label="Transaction ID from your statement" required maxLength={40} />
-                        <Field name="amountTaka" label="Amount that arrived (BDT)" required inputMode="decimal" defaultValue={formatPaisa(due)} hint={`At most ${bdt(due)} still due.`} />
+                        <Field name="amountTaka" label="Amount that arrived (BDT)" required inputMode="decimal" defaultValue={formatPaisa(unpaid)} hint={`At most ${bdt(unpaid)} unpaid.`} />
                         <Field name="receivedOn" label="Date it arrived" required defaultValue={today} />
                       </ActionForm>
                     </FormDialog>
@@ -627,13 +627,13 @@ export default async function OrderPage({ params, searchParams }: Props) {
                         { term: "Settled to you", value: finance.codSettledPaisa, tone: finance.codSettledPaisa > 0 ? "ok" : undefined },
                         notOwed
                           ? { term: "Still to collect", value: "Not owed", note: notOwed === "cancelled" ? "The order was cancelled." : "The parcel came back undelivered.", testId: "to-collect" }
-                          : { term: "Still to collect", value: toCollect, tone: toCollect > 0 ? "wait" : undefined, testId: "to-collect" },
+                          : { term: "Still to collect", value: toCollect, tone: toCollect > 0 ? "wait" : undefined, note: unresolved, testId: "to-collect" },
                       ]
                     : [
                         { term: "Order total", value: order.totalPaisa, note: "Not money received." },
                         notOwed
                           ? { term: "Still to collect", value: "Not owed", note: notOwed === "cancelled" ? "The order was cancelled." : "The parcel came back undelivered.", testId: "to-collect" }
-                          : { term: "Still to collect", value: toCollect, tone: toCollect > 0 ? "wait" : undefined, note: toCollect > 0 ? "The courier collects it on delivery." : undefined, testId: "to-collect" },
+                          : { term: "Still to collect", value: toCollect, tone: toCollect > 0 ? "wait" : undefined, note: unresolved ?? (toCollect > 0 ? "The courier collects it on delivery." : undefined), testId: "to-collect" },
                       ]
                 }
               />

@@ -32,7 +32,7 @@ import {
 } from "@/modules/orders/operations";
 import { refundAdvanceOnce, rejectReferenceOnce, reverseAdvanceOnce, verifyAdvanceOnce } from "@/modules/orders/advance";
 import { METHOD_LABELS } from "@/modules/settings/payments";
-import { readOrder } from "@/modules/orders/access";
+import { type OrderView, readOrder } from "@/modules/orders/access";
 import { DELIVERY_ZONES, type DeliveryZone, MAX_ORDER_LINES, ORDER_PAYMENT_METHODS, verificationOverdue, ZONE_LABELS } from "@/modules/orders/rules";
 import { formError, type FormState, optional, taka, text, wholeNumber } from "../_lib/form";
 import { requireAdmin } from "../_lib/session";
@@ -181,6 +181,7 @@ export type QuickView = {
   deliveryChargePaisa: number;
   totalPaisa: number;
   amountDuePaisa: number;
+  dueStatus: OrderView["dueStatus"];
   /** Null for a role without finance:read. */
   finance: { codCollectedPaisa: number; codSettledPaisa: number; codDeductedPaisa: number; advanceReceivedPaisa: number } | null;
   paymentMethod: string;
@@ -215,6 +216,7 @@ export async function orderQuickViewAction(orderId: string): Promise<QuickView |
       deliveryChargePaisa: o.deliveryChargePaisa,
       totalPaisa: o.totalPaisa,
       amountDuePaisa: o.amountDuePaisa,
+      dueStatus: o.dueStatus,
       finance: o.finance && { codCollectedPaisa: o.finance.codCollectedPaisa, codSettledPaisa: o.finance.codSettledPaisa, codDeductedPaisa: o.finance.codDeductedPaisa, advanceReceivedPaisa: o.finance.advanceReceivedPaisa },
       paymentMethod: o.paymentMethod,
       paymentMethodLabel: o.paymentMethod === "cod" ? "Cash on delivery" : METHOD_LABELS[o.paymentMethod].en,

@@ -243,6 +243,13 @@ test("guest tracking: masked view, direct cancellation while pending, a request 
   await expect(request).toContainText("The customer asked to cancel");
   await request.getByRole("button", { name: "Approve: cancel the order" }).click();
   await expect(dimension(page, "order")).toHaveText("Cancelled");
+  // Cancelled: nothing is owed, on the page and on the printed document (the unpaid total is history, not a debt).
+  await expect(page.getByTestId("cod")).toContainText("Nothing is owed: the order was cancelled.");
+  await page.goto(`${confirmedUrl.replace("/admin/orders/", "/admin/print/orders/")}`);
+  await expect(page.getByTestId("print-to-collect")).toHaveText("৳ 0");
+  await expect(page.locator("tfoot")).toContainText("Nothing to collect: the order was cancelled");
+  await expect(page.locator("tfoot")).not.toContainText("Already paid");
+  await page.goto(confirmedUrl);
   expect(await stock(page, sku)).toMatchObject({ onHand: "4", reservation: "Reserved for orders: 0 · Available for new orders: 4" });
 
   // A revoked link shows the same generic message as any invalid one.

@@ -2,7 +2,7 @@ import type { OrderRow } from "@/modules/orders/access";
 import { METHOD_LABELS } from "@/modules/settings/payments";
 import { bdt, OrderBadge } from "./labels";
 
-type BadgeOrder = Pick<OrderRow, "orderStatus" | "fulfilmentStatus" | "paymentStatus" | "returnStatus" | "paymentMethod" | "advance" | "toCollectPaisa" | "advanceRefundDue">;
+type BadgeOrder = Pick<OrderRow, "orderStatus" | "fulfilmentStatus" | "paymentStatus" | "returnStatus" | "paymentMethod" | "advance" | "toCollectPaisa" | "advanceRefundDue" | "dueStatus">;
 
 /**
  * An order's states in one line, each still its own word and named for screen readers (order, fulfilment, payment, return). A
@@ -22,7 +22,9 @@ export function StateBadges({ order: o }: { order: BadgeOrder }) {
         <OrderBadge key="p" value={o.advance === "full" ? "paid" : "partially_collected"} dimension="Payment" text={o.advance === "full" ? `${name} verified` : o.advance === "part" ? `${name} part paid` : `${name} not verified`} testId="advance-pill" />,
       );
   } else if (o.orderStatus !== "cancelled") {
-    if (o.toCollectPaisa > 0) badges.push(<OrderBadge key="p" value={o.orderStatus === "closed" ? "cancelled" : "partially_collected"} dimension="Payment" text={`${bdt(o.toCollectPaisa)} to collect`} />);
+    // Every item came back and money is still unpaid: an exception with no rule yet, not ordinary COD to collect.
+    if (o.dueStatus === "returned_in_full") badges.push(<OrderBadge key="p" value="cancelled" dimension="Payment" text={`Returned, ${bdt(o.toCollectPaisa)} unresolved`} />);
+    else if (o.toCollectPaisa > 0) badges.push(<OrderBadge key="p" value={o.orderStatus === "closed" ? "cancelled" : "partially_collected"} dimension="Payment" text={`${bdt(o.toCollectPaisa)} to collect`} />);
     else if (o.paymentStatus !== "unpaid") badges.push(<OrderBadge key="p" value={o.paymentStatus} dimension="Payment" />);
   }
   if (o.returnStatus !== "none") badges.push(<OrderBadge key="r" value={o.returnStatus} dimension="Return" />);

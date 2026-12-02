@@ -233,7 +233,7 @@ export function MoneyPosition({ money, className }: { money: Money; className?: 
                 <span aria-hidden="true" className="mt-1.5 size-2.5 shrink-0 self-start rounded-[3px]" style={{ background: x.colour }} />
                 <span className="min-w-0 flex-1">
                   {x.term}
-                  <span className="block text-xs text-muted-foreground">{x.b.count ? `${x.b.count} ${plural(x.b.count, "order")}${x.key === "collect" && out.closedToCollect.count ? `, ${out.closedToCollect.count} already closed` : ""}${x.if ? `, ${x.if}` : ""}` : "None"}</span>
+                  <span className="block text-xs text-muted-foreground">{x.b.count ? `${x.b.count} ${plural(x.b.count, "order")}${x.key === "collect" && out.closedToCollect.count ? `, ${out.closedToCollect.count} already closed` : ""}${x.key === "collect" && out.returnedToCollect.count ? `, ${out.returnedToCollect.count} with every item returned (unresolved)` : ""}${x.if ? `, ${x.if}` : ""}` : "None"}</span>
                 </span>
                 <span className="font-semibold whitespace-nowrap tabular-nums" data-testid={`outstanding-${x.key}`}>
                   {bdt(x.b.amountPaisa)}

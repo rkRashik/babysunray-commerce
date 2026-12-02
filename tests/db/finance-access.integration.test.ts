@@ -124,7 +124,9 @@ describe("one order", () => {
         const order = await readOrder(db, who[role], id);
         const full = await getOrderDetail(db, id);
         expectNoMoney(order, `${role} ${full.orderStatus}`);
-        expect(order).toMatchObject({ customerName: "Finance Tester", totalPaisa: full.totalPaisa, amountDuePaisa: full.totalPaisa - full.codCollectedPaisa - full.advanceReceivedPaisa, finance: null });
+        expect(order).toMatchObject({ customerName: "Finance Tester", totalPaisa: full.totalPaisa, amountDuePaisa: full.orderStatus === "cancelled" ? 0 : full.totalPaisa - full.codCollectedPaisa - full.advanceReceivedPaisa, finance: null });
+        // A cancelled order owes nothing now, whatever was not paid (Gate 3 correction); the reason is said, not inferred.
+        expect(order.dueStatus).toBe(full.orderStatus === "cancelled" ? "cancelled" : "due");
         for (const e of ["cod_settled", "cod_deducted", "advance_verified", "advance_refunded"]) expect(order.events.map((x) => x.event), e).not.toContain(e);
         for (const a of ["record_collection", "record_settlement", "record_advance", "reverse_advance", "refund_advance"] as const) expect(order.allowed.has(a), a).toBe(false);
       }

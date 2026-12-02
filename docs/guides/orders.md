@@ -24,7 +24,7 @@ The business rules are in [order-policy-decisions.md](../product/order-policy-de
 
 ## What each role reads
 
-Pages, Server Actions and `/api/v1` read orders only through `src/modules/orders/access.ts` ([ADR-0014](../adr/0014-finance-visibility.md)): the order and what is due for `orders:read`, its money for `finance:read` (the Owner), queues about money refused without it. `getOrderDetail`, `listOrders` and `orderQueueCounts` in `queries.ts` check nothing and are for the modules and tests (a unit test refuses them in `src/app` and `src/api`).
+Pages, Server Actions and `/api/v1` read orders only through `src/modules/orders/access.ts` ([ADR-0014](../adr/0014-finance-visibility.md)): the order and what is owed now (`owedNow` in `rules.ts`: `amountDuePaisa` with its `dueStatus`) for `orders:read`, its money for `finance:read` (the Owner), queues about money refused without it. `getOrderDetail`, `listOrders` and `orderQueueCounts` in `queries.ts` check nothing and are for the modules and tests (a unit test refuses them in `src/app` and `src/api`).
 
 ## Known limits
 

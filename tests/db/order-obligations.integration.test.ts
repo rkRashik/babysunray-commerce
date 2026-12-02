@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../../src/db/database";
-import type { Principal } from "../../src/modules/auth/principal";
+import { getPrincipal, type Principal } from "../../src/modules/auth/principal";
+import { toOrderDto } from "../../src/api/v1/order-schemas";
 import { receiveStock } from "../../src/modules/inventory/service";
 import { readOrder, readOrders } from "../../src/modules/orders/access";
 import { refundAdvanceOnce, verifyAdvanceOnce } from "../../src/modules/orders/advance";
@@ -23,7 +24,8 @@ import {
 } from "../../src/modules/orders/operations";
 import { getOrderDetail, type OrderQueue } from "../../src/modules/orders/queries";
 import { dhakaToday } from "../../src/modules/orders/rules";
-import { clearAuthState, createTestAuth, createVerifiedOwner } from "../support/auth";
+import { clearAuthState, createTestAuth, createTestUser, createVerifiedOwner, headersWith, signIn } from "../support/auth";
+import { getCodReconciliation } from "../../src/modules/reports/summary";
 import { createTestVariant, errorCodeOf, TEST_ACTOR } from "../support/fixtures";
 import { createTestDb } from "../support/test-database";
 
@@ -35,6 +37,7 @@ import { createTestDb } from "../support/test-database";
 let db: Db;
 let pool: Pool;
 let owner: Principal;
+let manager: Principal;
 const key = () => randomUUID();
 const today = dhakaToday();
 const v = async (id: string) => (await getOrderDetail(db, id)).version;
@@ -61,6 +64,9 @@ beforeAll(async () => {
   const auth = createTestAuth(db);
   await clearAuthState(pool);
   ({ principal: owner } = await createVerifiedOwner(auth, db, pool, "obligations-owner@example.test"));
+  const email = `obligations-manager-${randomUUID().slice(0, 8)}@example.test`;
+  await createTestUser(pool, { email, password: "fictional obligations long password", role: "manager" });
+  manager = (await getPrincipal(auth, db, headersWith((await signIn(auth, email, "fictional obligations long password")).cookie)))!;
   const { rows } = await pool.query<{ version: number }>("select version from delivery_zones where code = 'dhaka_city'");
   await setDeliveryZoneOnce(db, owner, key(), { code: "dhaka_city", chargePaisa: 6_000, active: true, expectedVersion: rows[0]?.version ?? null });
 });
@@ -73,17 +79,45 @@ describe("what an order owes, by how it ended", () => {
     const id = await order();
     await cancelOrderOnce(db, owner, key(), { orderId: id, expectedVersion: await v(id) });
     const view = await readOrder(db, owner, id);
-    expect(view).toMatchObject({ orderStatus: "cancelled", toCollectPaisa: 0 });
+    // Owed now: nothing, and the API says the same as the Admin, with the reason.
+    expect(view).toMatchObject({ orderStatus: "cancelled", toCollectPaisa: 0, amountDuePaisa: 0, dueStatus: "cancelled" });
+    expect(toOrderDto(view)).toMatchObject({ amountDuePaisa: 0, dueStatus: "cancelled", totalPaisa: view.totalPaisa });
+    expect(toOrderDto(await readOrder(db, manager, id))).toMatchObject({ amountDuePaisa: 0, dueStatus: "cancelled" });
     for (const action of ["record_collection", "record_settlement", "close"] as const) expect(view.allowed.has(action), action).toBe(false);
     for (const queue of MONEY_QUEUES) expect(await inQueue(queue, id), queue).toBe(false);
+  });
+
+  it("a partly prepaid order that is cancelled owes nothing; its verified advance is a refund to pay, and no record changes", async () => {
+    const id = await order("bkash");
+    const total = (await getOrderDetail(db, id)).totalPaisa;
+    const half = Math.floor(total / 2);
+    await verifyAdvanceOnce(db, owner, key(), { orderId: id, expectedVersion: await v(id), advancePaymentId: null, method: "bkash", reference: `OBL${randomUUID().slice(0, 8)}`, amountPaisa: half, receivedOn: today });
+    expect(await readOrder(db, owner, id)).toMatchObject({ amountDuePaisa: total - half, dueStatus: "due", advance: "part" });
+    await cancelOrderOnce(db, owner, key(), { orderId: id, expectedVersion: await v(id) });
+    const view = await readOrder(db, owner, id);
+    expect(view).toMatchObject({ amountDuePaisa: 0, dueStatus: "cancelled" });
+    // The history stays: the unpaid remainder from the Owner's figures, the advance received, the refund it makes due.
+    expect(view.finance).toMatchObject({ advanceReceivedPaisa: half, refundDuePaisa: half });
+    expect(view.totalPaisa - view.finance!.codCollectedPaisa - view.finance!.advanceReceivedPaisa).toBe(total - half);
+    expect(await inQueue("refund_due", id)).toBe(true);
+    expect((await getOrderDetail(db, id)).payments.map((p) => p.kind)).toEqual(["advance_received"]);
+  });
+
+  it("a delivered order with nothing collected is ordinary money to collect, not the exception", async () => {
+    const id = await order();
+    for (const op of [confirmOrderOnce, packOrderOnce, dispatchOrderOnce, deliverOrderOnce]) await step(op, id);
+    const total = (await getOrderDetail(db, id)).totalPaisa;
+    expect(await readOrder(db, manager, id)).toMatchObject({ amountDuePaisa: total, toCollectPaisa: total, dueStatus: "due" });
+    expect((await getCodReconciliation(db, owner)).rows.find((r) => r.id === id)).toMatchObject({ returnedInFull: false, awaitingCollectionPaisa: total });
   });
 
   it("a COD parcel that came back closes after inspection with nothing paid, and is never listed as money to collect", async () => {
     const id = await order();
     for (const op of [confirmOrderOnce, packOrderOnce, dispatchOrderOnce]) await step(op, id);
     expect(await inQueue("awaiting_collection", id)).toBe(true);
+    expect(await readOrder(db, owner, id)).toMatchObject({ dueStatus: "due", amountDuePaisa: (await getOrderDetail(db, id)).totalPaisa });
     await step(markRtoOnce, id);
-    expect((await readOrder(db, owner, id)).toCollectPaisa).toBe(0);
+    expect(await readOrder(db, owner, id)).toMatchObject({ toCollectPaisa: 0, amountDuePaisa: 0, dueStatus: "returned_undelivered" });
     expect(await inQueue("awaiting_collection", id)).toBe(false);
     await step(receiveRtoOnce, id);
     // Waiting for inspection: not closable yet, whatever the money.
@@ -92,6 +126,7 @@ describe("what an order owes, by how it ended", () => {
     await inspectQuarantineOnce(db, owner, key(), { orderId: id, quarantineItemId: piece.id, expectedVersion: await v(id), outcome: "restock" });
     const { value } = await step(closeOrderOnce, id);
     expect(value).toMatchObject({ orderStatus: "closed", fulfilmentStatus: "rto_received", paymentStatus: "unpaid", codCollectedPaisa: 0 });
+    expect(await readOrder(db, manager, id)).toMatchObject({ amountDuePaisa: 0, dueStatus: "returned_undelivered" });
     for (const queue of MONEY_QUEUES) expect(await inQueue(queue, id), queue).toBe(false);
   });
 
@@ -122,7 +157,16 @@ describe("what an order owes, by how it ended", () => {
     await pool.query("update orders set delivered_at = now() - interval '8 days' where id = $1", [id]);
     const view = await readOrder(db, owner, id);
     expect(view.returns[0].status).toBe("completed");
-    expect(view.amountDuePaisa).toBe(detail.totalPaisa);
+    // Still counted as due (no write-off rule), but marked as the exception everywhere the Owner looks.
+    expect(view).toMatchObject({ amountDuePaisa: detail.totalPaisa, dueStatus: "returned_in_full" });
+    expect(toOrderDto(view)).toMatchObject({ amountDuePaisa: detail.totalPaisa, dueStatus: "returned_in_full" });
+    expect((await readOrders(db, owner, { limit: 100, attention: true })).items.some((i) => i.order.id === id)).toBe(true);
+    expect((await readOrders(db, manager, { limit: 100, attention: true })).items.some((i) => i.order.id === id)).toBe(false);
+    expect((await readOrders(db, owner, { limit: 100, queue: "awaiting_collection" })).items.find((i) => i.order.id === id)?.order.dueStatus).toBe("returned_in_full");
+    const report = await getCodReconciliation(db, owner);
+    expect(report.rows.find((r) => r.id === id)).toMatchObject({ returnedInFull: true, awaitingCollectionPaisa: detail.totalPaisa });
+    expect(report.outstanding.returnedToCollect.count).toBeGreaterThanOrEqual(1);
+    expect(report.outstanding.returnedToCollect.amountPaisa).toBeGreaterThanOrEqual(detail.totalPaisa);
     expect(view.allowed.has("close")).toBe(false);
     expect(view.allowed.has("record_collection")).toBe(true);
     expect(await errorCodeOf(step(closeOrderOnce, id))).toBe("INVALID_TRANSITION");

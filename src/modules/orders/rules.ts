@@ -234,6 +234,35 @@ export const refundableAdvance = (s: Pick<OrderState, "codCollectedPaisa" | "ref
 /** What the customer still owes: the total less COD collected and verified advance money. */
 export const amountDue = (s: Pick<OrderState, "totalPaisa" | "codCollectedPaisa" | "advanceReceivedPaisa">) => Math.max(0, s.totalPaisa - s.codCollectedPaisa - s.advanceReceivedPaisa);
 
+/** Every unit of every item came back through completed returns (one definition with queries.ts, returnedInFull). */
+export function returnedInFull(
+  items: readonly { id: string; quantity: number }[],
+  returns: readonly { kind: string; status: string; items: readonly { orderItemId: string; quantity: number }[] }[],
+): boolean {
+  const done = returns.filter((r) => r.kind === "return" && r.status === "completed");
+  const back = new Map<string, number>();
+  for (const r of done) for (const i of r.items) back.set(i.orderItemId, (back.get(i.orderItemId) ?? 0) + i.quantity);
+  return done.length > 0 && items.every((i) => (back.get(i.id) ?? 0) >= i.quantity);
+}
+
+/**
+ * Why an order owes what it owes now. `cancelled` and `returned_undelivered` (refused or not delivered, RTO) owe nothing,
+ * whatever was not paid: that is history, not a debt (a refund of money received is a separate obligation). `returned_in_full`
+ * is a delivered order whose every item came back with money still unpaid: still counted as due, because no rule says
+ * otherwise yet, and shown apart from ordinary COD to collect. Nothing here records or writes off money.
+ */
+export type DueStatus = "due" | "paid" | "cancelled" | "returned_undelivered" | "returned_in_full";
+export function owedNow(
+  s: Pick<OrderState, "orderStatus" | "fulfilmentStatus" | "totalPaisa" | "codCollectedPaisa" | "advanceReceivedPaisa">,
+  everyItemReturned: boolean,
+): { amountDuePaisa: number; dueStatus: DueStatus } {
+  if (s.orderStatus === "cancelled") return { amountDuePaisa: 0, dueStatus: "cancelled" };
+  if (s.fulfilmentStatus === "rto" || s.fulfilmentStatus === "rto_received") return { amountDuePaisa: 0, dueStatus: "returned_undelivered" };
+  const due = amountDue(s);
+  if (due === 0) return { amountDuePaisa: 0, dueStatus: "paid" };
+  return { amountDuePaisa: due, dueStatus: s.fulfilmentStatus === "delivered" && everyItemReturned ? "returned_in_full" : "due" };
+}
+
 /** Collected money the courier has accounted for: settled to the Owner or recorded as deducted. */
 const accounted = (s: Pick<OrderState, "codSettledPaisa" | "codDeductedPaisa">) => s.codSettledPaisa + s.codDeductedPaisa;
 

@@ -4,7 +4,7 @@ import { type Permission, roleHasPermission } from "../auth/permissions";
 import { assertPermission, type Principal } from "../auth/principal";
 import { referencesOnOtherOrders } from "./advance";
 import { getOrderDetail, listOrders, ORDER_QUEUES, type OrderDetail, type OrderListOptions, type OrderQueue, orderQueueCounts } from "./queries";
-import { advanceRefundDue, allowedActions, amountDue, type OrderAction, refundableAdvance } from "./rules";
+import { advanceRefundDue, allowedActions, amountDue, type OrderAction, owedNow, refundableAdvance, returnedInFull } from "./rules";
 
 // What a signed-in role may read of orders (ADR-0014): the one way for Admin pages, Server Actions and /api/v1. Order work
 // (orders:read) gets the order and what is still due on it; the money behind that (what was collected, settled, deducted,
@@ -34,12 +34,13 @@ const MONEY_ACTIONS = new Set<OrderAction>(["record_rto_charge", "record_collect
 type Row = Pick<OrderDetail, Money | "totalPaisa" | "orderStatus" | "fulfilmentStatus" | "paymentStatus" | "paymentMethod">;
 export type PaymentState = OrderDetail["paymentStatus"] | "paid";
 
-/** What order work needs to know about an order's payment: what is due, and nothing about how or where the money moved. */
-function payment(o: Row, finance: boolean) {
+/** What order work needs to know about an order's payment: what is owed now and why, and nothing about how or where the money moved. */
+function payment(o: Row, finance: boolean, everyItemReturned: boolean) {
   return {
     /** "paid" instead of collected or settled for anyone without finance:read. */
     paymentStatus: (finance || (o.paymentStatus !== "collected" && o.paymentStatus !== "settled") ? o.paymentStatus : "paid") as PaymentState,
-    amountDuePaisa: amountDue(o),
+    /** Owed now: 0 for a cancelled order or a parcel that came back undelivered (rules.ts, owedNow); `dueStatus` says why. */
+    ...owedNow(o, everyItemReturned),
     /** Due now from the courier: nothing before dispatch, on a parcel coming back or on a cancelled order. */
     toCollectPaisa: (o.orderStatus === "confirmed" || o.orderStatus === "closed") && (o.fulfilmentStatus === "dispatched" || o.fulfilmentStatus === "delivered") ? amountDue(o) : 0,
     advance: o.paymentMethod === "cod" ? null : o.advanceReceivedPaisa >= o.totalPaisa ? ("full" as const) : o.advanceReceivedPaisa > 0 ? ("part" as const) : ("none" as const),
@@ -80,7 +81,7 @@ export async function readOrders(db: Db, principal: Principal, options: Omit<Ord
         createdAt: o.createdAt,
         updatedAt: o.updatedAt,
         openRequest: o.openRequest,
-        ...payment(o, finance),
+        ...payment(o, finance, o.returnedInFull),
         advanceRefundDue: finance ? advanceRefundDue(o) : null,
       } satisfies OrderRow,
     })),
@@ -112,7 +113,7 @@ export function orderView(principal: Principal, order: OrderDetail) {
   const held = order.codCollectedPaisa + order.advanceReceivedPaisa - order.refundedPaisa - order.advanceRefundedPaisa;
   return {
     ...shown,
-    ...payment(order, finance),
+    ...payment(order, finance, returnedInFull(order.items, returns)),
     /** A customer's transaction ID waits for whoever may verify it; the ID itself is in `finance`. */
     referenceWaiting: advancePayments.some((a) => a.status === "submitted"),
     /** An approved return with nothing received is completed without a refund. */

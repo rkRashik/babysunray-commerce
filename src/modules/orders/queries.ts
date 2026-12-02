@@ -102,7 +102,10 @@ export const isOrderQueue = (value: unknown): value is OrderQueue => typeof valu
 
 // The amounts of rules.ts in SQL, one definition for queues, reports and the dashboard. None is cut off at zero: the database
 // checks keep them from being negative, and an amount that broke them must show.
-/** What the customer still owes (rules.ts, amountDue). */
+/**
+ * The order total less money received (rules.ts, amountDue). Owed only while the order is going ahead or was delivered: the
+ * queues and reports that sum it select those orders; a cancelled order or a parcel that came back undelivered owes nothing.
+ */
 export const amountDuePaisa = sql`(${orders.totalPaisa} - ${orders.codCollectedPaisa} - ${orders.advanceReceivedPaisa})`;
 /** COD collected that the courier has neither settled nor been recorded as keeping. */
 export const heldByCourierPaisa = sql`(${orders.codCollectedPaisa} - ${orders.codSettledPaisa} - ${orders.codDeductedPaisa})`;
@@ -114,6 +117,15 @@ const openRequest = sql`exists (select 1 from ${cancellationRequests} where ${ca
 const refundDue = sql`((${orders.orderStatus} = 'cancelled' or (${orders.orderStatus} = 'confirmed' and ${orders.fulfilmentStatus} = 'rto_received'))
   and ${refundableAdvancePaisa} > 0)`;
 const closedUnpaid = sql`(${orders.orderStatus} = 'closed' and ${orders.fulfilmentStatus} = 'delivered' and ${amountDuePaisa} > 0)`;
+/**
+ * Every unit of every item came back through completed returns (rules.ts, returnedInFull). A delivered order like this with
+ * nothing received is a financial exception with no rule yet: it stays to collect, and is shown as such, never written off.
+ */
+export const returnedInFull = sql`(exists (select 1 from "returns" r where r.order_id = ${orders.id} and r.kind = 'return' and r.status = 'completed')
+  and not exists (select 1 from "order_items" i where i.order_id = ${orders.id} and i.quantity > (select coalesce(sum(ri.quantity), 0) from "return_items" ri
+    join "returns" r2 on r2.id = ri.return_id where ri.order_item_id = i.id and r2.kind = 'return' and r2.status = 'completed')))`;
+/** Delivered, every item returned, nothing (or not all) received: an unresolved exception, apart from ordinary COD to collect. */
+export const returnedUnpaid = sql`(${orders.orderStatus} in ('confirmed', 'closed') and ${orders.fulfilmentStatus} = 'delivered' and ${amountDuePaisa} > 0 and ${returnedInFull})`;
 const referenceToVerify = sql`exists (select 1 from ${advancePayments} where ${advancePayments.orderId} = ${orders.id} and ${advancePayments.status} = 'submitted')`;
 
 export function queueCondition(queue: OrderQueue): SQL {
@@ -153,7 +165,7 @@ export function queueCondition(queue: OrderQueue): SQL {
  */
 const attentionCondition = (money: boolean) => sql`(${orders.orderStatus} = 'verification_expired'
   or (${orders.orderStatus} = 'pending_verification' and ${orders.verificationExpiresAt} <= now())
-  or ${openRequest}${money ? sql` or ${referenceToVerify} or ${refundDue} or ${closedUnpaid}` : sql``})`;
+  or ${openRequest}${money ? sql` or ${referenceToVerify} or ${refundDue} or ${closedUnpaid} or ${returnedUnpaid}` : sql``})`;
 
 /**
  * How many orders each work queue (and "needs attention") holds now: one statement, one pass over the orders, using
@@ -217,7 +229,7 @@ export type OrderListOptions = { limit: number; status?: OrderStatus; attention?
 export async function listOrders(
   db: Db,
   options: OrderListOptions,
-): Promise<{ items: (Order & { key: OrderKey; openRequest: boolean })[]; hasMore: boolean }> {
+): Promise<{ items: (Order & { key: OrderKey; openRequest: boolean; returnedInFull: boolean })[]; hasMore: boolean }> {
   const { limit, status, attention, queue, after } = options;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalidInput("limit", "must be 1 to 100");
   let number: number | undefined;
@@ -229,7 +241,7 @@ export async function listOrders(
   const search = options.search;
   const placed = optionalRangeInstants(options.placedFrom, options.placedTo);
   const rows = await db
-    .select({ order: orders, key: createdAtKey, openRequest: sql<boolean>`${openRequest}` })
+    .select({ order: orders, key: createdAtKey, openRequest: sql<boolean>`${openRequest}`, returnedInFull: sql<boolean>`${returnedInFull}` })
     .from(orders)
     .where(
       and(
@@ -248,7 +260,7 @@ export async function listOrders(
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(limit + 1);
   return {
-    items: rows.slice(0, limit).map((r) => ({ ...r.order, key: { createdAt: r.key, id: r.order.id }, openRequest: r.openRequest })),
+    items: rows.slice(0, limit).map((r) => ({ ...r.order, key: { createdAt: r.key, id: r.order.id }, openRequest: r.openRequest, returnedInFull: r.returnedInFull })),
     hasMore: rows.length > limit,
   };
 }

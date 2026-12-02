@@ -294,6 +294,8 @@ On the full order page, the **Cash on delivery** card shows four figures, each w
 - **Settled** — the courier paid that money to you
 - **Deducted** — the courier kept part of it (their fee)
 
+**What is owed.** A cancelled order, or a parcel the customer refused or that came back undelivered, owes nothing: its money boxes say *Not owed* (a refund is due only if you had received money for it). A delivered order whose every item came back with money still unpaid is marked *Returned, ৳ … unresolved*: it is not ordinary COD to collect, and what is owed is your decision (nothing is written off by itself).
+
 **An order is not closed while money is still to collect.** After delivery, **Close order** appears only once the full amount is collected or verified, and everything collected is settled or recorded as kept by the courier. An older order that was closed without its money stays in **COD to collect** and shows under **Needs attention** (*closed order with money still to collect*) and in the **Closed, not collected** queue. Open it, check the courier's statement or your account, and record what really arrived, with its date. If it never arrived, leave it: nothing is marked as received by itself.
 
 > **Delivered is not the same as paid.** An order can be delivered while the money is still with the courier. The **COD to collect** and **Not settled** chips on the Orders page show exactly these.

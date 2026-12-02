@@ -130,6 +130,7 @@ function Exception({ order, now }: { order: Row; now: Date }) {
   if (verificationOverdue(order, now)) return line("bad", `Overdue by ${overdueBy(order.verificationExpiresAt, now)}`);
   if (order.orderStatus === "pending_verification") return line("wait", `Verify ${relative(order.verificationExpiresAt, now)}`);
   if (order.openRequest) return line("bad", "Cancellation requested");
+  if (order.dueStatus === "returned_in_full") return line("bad", "Every item returned, money unresolved");
   if (order.orderStatus === "closed" && order.toCollectPaisa > 0) return line("bad", "Closed before it was paid");
   return null;
 }

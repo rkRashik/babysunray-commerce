@@ -51,7 +51,15 @@ export const orderSchema = orderSummarySchema
     note: z.string().nullable(),
     subtotalPaisa: paisa(),
     deliveryChargePaisa: paisa("Snapshotted from the zone's configured charge at submission."),
-    amountDuePaisa: paisa("What the customer still owes: the total less COD collected and verified advance money (since 1.8.0)."),
+    amountDuePaisa: paisa(
+      "What the customer owes now: the total less COD collected and verified advance money, while the order goes ahead or was delivered; 0 for a cancelled order or a parcel that came back undelivered (since 1.8.0). Never a refund: money to pay back is a separate obligation.",
+    ),
+    dueStatus: z
+      .enum(["due", "paid", "cancelled", "returned_undelivered", "returned_in_full"])
+      .meta({
+        description:
+          "Why amountDuePaisa is what it is (since 1.8.0): due (still expected or to collect), paid (nothing left), cancelled or returned_undelivered (nothing owed; what was not paid is history), returned_in_full (delivered, every item came back through completed returns and money is still unpaid: an exception with no rule yet, still counted as due, never written off).",
+      }),
     codCollectedPaisa: paisa(`Integer paisa. ${FINANCE}`).optional(),
     codSettledPaisa: paisa(`Integer paisa. ${FINANCE}`).optional(),
     codDeductedPaisa: paisa(`Kept by the courier from the collected COD, as the Owner recorded it (since 1.5.0). ${FINANCE}`).optional(),
@@ -269,6 +277,7 @@ export const toOrderDto = (o: OrderView): z.infer<typeof orderSchema> => ({
   subtotalPaisa: o.subtotalPaisa,
   deliveryChargePaisa: o.deliveryChargePaisa,
   amountDuePaisa: o.amountDuePaisa,
+  dueStatus: o.dueStatus,
   ...(o.finance
     ? {
         codCollectedPaisa: o.finance.codCollectedPaisa,

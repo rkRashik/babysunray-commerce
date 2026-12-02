@@ -135,7 +135,10 @@ export function OrderQuickView() {
                   {!order.finance ? (
                     <>
                       <dt className="text-muted-foreground">Still due</dt>
-                      <dd className="text-right">{bdt(order.amountDuePaisa)}</dd>
+                      <dd className="text-right">
+                        {order.dueStatus === "cancelled" ? "Not owed (cancelled)" : order.dueStatus === "returned_undelivered" ? "Not owed (came back)" : bdt(order.amountDuePaisa)}
+                        {order.dueStatus === "returned_in_full" ? <span className="block text-xs text-warning">Unresolved: every item came back</span> : null}
+                      </dd>
                     </>
                   ) : null}
                   {order.finance && order.paymentMethod !== "cod" ? (

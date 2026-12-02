@@ -69,6 +69,7 @@ export function OutstandingView({ o, charts = false }: { o: Outstanding; charts?
           ["With the courier: to collect if delivered (it may come back)", o.inTransit],
           ["Delivered: collection not recorded yet", o.deliveredToCollect],
           ...(o.closedToCollect.count ? ([["of these, already closed: open each and record what really arrived", o.closedToCollect]] as [string, Bucket][]) : []),
+          ...(o.returnedToCollect.count ? ([["of these, every item came back: unresolved, no rule yet on what is owed", o.returnedToCollect]] as [string, Bucket][]) : []),
           ["Collected by the courier, not settled to you or recorded as kept by it", o.heldByCourier],
         ]}
       />
@@ -278,7 +279,7 @@ export function PeriodReportView({ r, f }: { r: PeriodReport; f: PeriodFinance }
 }
 
 /** A closed order keeps what is still open on it, and says so. */
-const where = (r: CodRow) => `${label(r.fulfilmentStatus)}${r.orderStatus === "closed" ? ", closed" : ""}`;
+const where = (r: CodRow) => `${label(r.fulfilmentStatus)}${r.returnedInFull ? ", every item returned (unresolved)" : ""}${r.orderStatus === "closed" ? ", closed" : ""}`;
 
 export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boolean }) {
   const order = (r: CodRow) => (links ? <Link href={`/admin/orders/${r.id}`} className="inline-flex min-h-11 items-center font-bold underline">{formatOrderNumber(r.number)}</Link> : formatOrderNumber(r.number));

@@ -25,7 +25,7 @@
 | Reports: payment status, COD and advance money, RTO and return-shipping costs; the COD tab; the printed reconciliation | Yes | Refused or absent | Refused |
 | Order queues: to verify, pack, dispatch, in transit, returning, cancellation requests, **COD to collect** | Yes | Yes | Yes |
 | Order queues: **Not settled, Refunds due, Closed not collected, Payments to verify**; those reasons in "Needs attention" | Yes | Refused, not counted | Refused, not counted |
-| One order: items, customer, total, **what is still due**, how far an advance is verified, whether a reference waits | Yes | Yes | Yes |
+| One order: items, customer, total, **what is owed now and why** (`amountDuePaisa`, `dueStatus`: nothing for a cancelled or returned-undelivered order; see order-policy-decisions.md), how far an advance is verified, whether a reference waits | Yes | Yes | Yes |
 | One order: collected, settled, deducted, refunded and verified amounts, payment records, references, RTO and return-shipping costs, the history of them | Yes | No | No |
 | Payment status | As stored | "Paid" for collected and settled | "Paid" for collected and settled |
 | Packing and shipping document: what is paid and what to collect | Yes | Yes | Yes |
@@ -63,4 +63,4 @@ Until now a delivered order could be closed with no collection recorded, and the
 ## Consequences
 
 - The Store Manager's dashboard keeps its layout and loses the money figures and the "Expected, not received" panel; its chart shows orders placed.
-- API 1.8.0: without `finance:read` the money fields are absent and `paymentStatus` says `collected` for a paid order. The Owner's answers only gained `amountDuePaisa`.
+- API 1.8.0: without `finance:read` the money fields are absent and `paymentStatus` says `collected` for a paid order. The Owner's answers only gained `amountDuePaisa` and `dueStatus` (what is owed now and why; corrected before release on 2 Dec 2026, docs/api/README.md).

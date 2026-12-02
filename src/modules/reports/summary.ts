@@ -4,7 +4,7 @@ import type { Db } from "@/db/database";
 import { orders } from "@/db/schema";
 import { assertPermission, type Principal } from "../auth/principal";
 import { seesFinance } from "../orders/access";
-import { amountDuePaisa, heldByCourierPaisa, queueCondition, refundableAdvancePaisa } from "../orders/queries";
+import { amountDuePaisa, heldByCourierPaisa, queueCondition, refundableAdvancePaisa, returnedInFull, returnedUnpaid } from "../orders/queries";
 import { type DateRange, rangeInstants } from "./dates";
 
 // Period report and COD reconciliation (requirements OF-3, OF-8, D-7). Figures come from the records that
@@ -54,6 +54,8 @@ export type Outstanding = {
   deliveredToCollect: Bucket;
   /** Of the delivered ones, those already closed: an exception to resolve (closing is refused while money is due). */
   closedToCollect: Bucket;
+  /** Of the delivered ones, those whose every item came back through completed returns: unresolved, no rule yet on what is owed. */
+  returnedToCollect: Bucket;
   /** In transit and delivered together: every order on the "to collect" list, at its total less COD collected and verified advance money. */
   awaitingCollection: Bucket;
   /** Cancelled or returned (RTO) orders holding verified advance money not yet paid back (a manual refund is due). */
@@ -90,6 +92,7 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
       ${part("transit", sql`${toCollect} and ${orders.fulfilmentStatus} = 'dispatched'`, amountDuePaisa)},
       ${part("delivered", sql`${toCollect} and ${orders.fulfilmentStatus} = 'delivered'`, amountDuePaisa)},
       ${part("closed", queueCondition("closed_unpaid"), amountDuePaisa)},
+      ${part("returned", sql`${toCollect} and ${returnedUnpaid}`, amountDuePaisa)},
       ${part("refund", queueCondition("refund_due"), refundableAdvancePaisa)},
       count(*) filter (where ${queueCondition("unsettled")}) as held_count,
       coalesce(sum(${heldByCourierPaisa}), 0) as held_amount,
@@ -132,6 +135,7 @@ export async function getOutstanding(tx: Db): Promise<Outstanding> {
     inTransit,
     deliveredToCollect,
     closedToCollect: of("closed"),
+    returnedToCollect: of("returned"),
     awaitingCollection: { count: inTransit.count + deliveredToCollect.count, amountPaisa: inTransit.amountPaisa + deliveredToCollect.amountPaisa },
     heldByCourier: of("held"),
     advanceRefundDue: of("refund"),
@@ -242,6 +246,8 @@ export type CodRow = {
   createdAt: Date;
   /** "confirmed" or "closed". */
   orderStatus: string;
+  /** Delivered and every item came back through completed returns: what is still to collect is unresolved, not ordinary COD. */
+  returnedInFull: boolean;
   fulfilmentStatus: string;
   paymentStatus: string;
   totalPaisa: number;
@@ -268,7 +274,7 @@ export async function getCodReconciliation(db: Db, principal: Principal): Promis
     const { rows } = await tx.execute<Record<string, string>>(sql`
       select id, number, created_at, order_status, fulfilment_status, payment_status, total_paisa, advance_received_paisa, cod_collected_paisa, cod_settled_paisa, cod_deducted_paisa,
              case when ${queueCondition("awaiting_collection")} then ${amountDuePaisa} else 0 end as awaiting,
-             ${heldByCourierPaisa} as held
+             ${heldByCourierPaisa} as held, ${returnedInFull} as returned
         from ${orders}
        where ${queueCondition("awaiting_collection")} or ${queueCondition("unsettled")}
        order by created_at, id
@@ -281,6 +287,7 @@ export async function getCodReconciliation(db: Db, principal: Principal): Promis
         number: exactInteger(r.number),
         createdAt: new Date(r.created_at),
         orderStatus: r.order_status,
+        returnedInFull: (r.returned as unknown) === true,
         fulfilmentStatus: r.fulfilment_status,
         paymentStatus: r.payment_status,
         totalPaisa: exactInteger(r.total_paisa),

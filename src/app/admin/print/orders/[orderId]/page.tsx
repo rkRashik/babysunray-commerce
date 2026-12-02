@@ -20,9 +20,11 @@ export default async function OrderPrintPage({ params }: { params: Promise<{ ord
     if (error instanceof DomainError && (error.code === "ORDER_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
     throw error;
   });
-  // The courier collects only what is still due: the total less COD already collected and advance money verified.
+  // The courier collects only what is still due: the total less COD already collected and advance money verified. A cancelled
+  // order or a parcel that came back owes nothing, and nothing is said to be paid for it.
   const toCollect = order.amountDuePaisa;
-  const paid = order.totalPaisa - toCollect;
+  const goingAhead = order.dueStatus !== "cancelled" && order.dueStatus !== "returned_undelivered";
+  const paid = goingAhead ? order.totalPaisa - toCollect : 0;
   return (
     <PrintPage
       title={`Order ${formatOrderNumber(order.number)}`}
@@ -90,7 +92,16 @@ export default async function OrderPrintPage({ params }: { params: Promise<{ ord
               <td className="text-right tabular-nums">{bdt(paid)}</td>
             </tr>
           ) : null}
-          {paid > 0 || order.paymentMethod !== "cod" ? (
+          {!goingAhead ? (
+            <tr>
+              <td colSpan={5} className="font-semibold">
+                Nothing to collect: {order.dueStatus === "cancelled" ? "the order was cancelled" : "the parcel came back undelivered"}
+              </td>
+              <td className="text-right font-semibold tabular-nums" data-testid="print-to-collect">
+                {bdt(0)}
+              </td>
+            </tr>
+          ) : paid > 0 || order.paymentMethod !== "cod" ? (
             <tr>
               <td colSpan={5} className="font-semibold">
                 Cash to collect on delivery
