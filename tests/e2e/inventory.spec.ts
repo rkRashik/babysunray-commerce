@@ -84,7 +84,11 @@ test("each role opens only its own operations and workspace pages, by link and b
   for (const [role, e] of Object.entries(expectations) as [keyof typeof expectations, (typeof expectations)[keyof typeof expectations]][]) {
     const staff = await staffPage(browser, role);
     for (const path of e.allowed) expect((await staff.goto(path))!.status(), `${role} ${path}`).toBeLessThan(400);
-    for (const path of e.refused) expect((await staff.goto(path))!.status(), `${role} ${path}`).toBeGreaterThanOrEqual(400);
+    for (const path of e.refused) {
+      // Refused as a permission (403, the role's own page), never as a failure.
+      expect((await staff.goto(path))!.status(), `${role} ${path}`).toBe(403);
+      await expect(staff.getByRole("heading", { name: "This page is not part of your role" }), `${role} ${path}`).toBeVisible();
+    }
     await staff.goto(`/admin/inventory?q=${sku}`);
     await expect(row(staff, sku), role).toBeVisible();
     await expect(row(staff, sku).getByRole("button", { name: /^Receive stock for/ }), role).toHaveCount(e.receive ? 1 : 0);

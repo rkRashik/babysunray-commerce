@@ -54,6 +54,8 @@ const SHOP_HEADERS = [
 const nextConfig: NextConfig = {
   // CLAUDE.md is the single source of agent instructions; do not let `next dev` write AGENTS.md.
   agentRules: false,
+  // forbidden() for Admin pages a role may not open: a 403 page with the role's own navigation, not the error page.
+  experimental: { authInterrupts: true },
   async headers() {
     return [
       { source: "/track", headers: TRACKING_HEADERS },
