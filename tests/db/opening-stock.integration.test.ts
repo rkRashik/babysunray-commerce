@@ -18,6 +18,9 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { url });
   },
+  forbidden: () => {
+    throw Object.assign(new Error("NEXT_HTTP_ERROR_FALLBACK;403"), { status: 403 });
+  },
   unstable_rethrow: (error: { url?: string }) => {
     if (error.url) throw error;
   },
@@ -57,7 +60,8 @@ beforeEach(async () => {
   as("owner");
 });
 
-const as = (role: RoleName) => void (state.headers = new Headers({ cookie: cookies[role] }));
+// A Server Action's request, as the browser sends it: the session cookie and the Next-Action header.
+const as = (role: RoleName) => void (state.headers = new Headers({ cookie: cookies[role], "next-action": "test-action" }));
 let n = 0;
 async function draft() {
   n += 1;

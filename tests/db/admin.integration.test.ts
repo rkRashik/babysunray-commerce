@@ -17,6 +17,9 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw Object.assign(new Error("NEXT_REDIRECT"), { url });
   },
+  forbidden: () => {
+    throw Object.assign(new Error("NEXT_HTTP_ERROR_FALLBACK;403"), { status: 403 });
+  },
 }));
 
 const actions = await import("../../src/app/admin/actions");
@@ -79,7 +82,11 @@ describe("Admin access", () => {
 
   it("accepts the session cookie, and refuses a missing permission on the server", async () => {
     expect((await requireAdmin("catalog:read", "stock:read")).userId).toBe(ownerId);
+    // A page render answers 403 (forbidden.tsx); a Server Action (its request carries Next-Action) throws FORBIDDEN to its form.
+    await expect(requireAdmin("orders:refund" as never)).rejects.toMatchObject({ status: 403 });
+    state.headers = new Headers({ cookie, "next-action": "test-action" });
     await expect(requireAdmin("orders:refund" as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect((await requireAdmin("catalog:read")).userId).toBe(ownerId);
   });
 
   it("refuses a signed-out, expired or disabled session", async () => {
