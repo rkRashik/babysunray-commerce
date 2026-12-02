@@ -93,6 +93,18 @@ Chosen to implement section 1 where it leaves a technical detail open. They make
 - Public delivery, return/exchange and privacy policy text (S-17, G-7).
 - Whether a delivered order may ever be closed before its 7-day return window has passed (for example when the customer says they will not return anything). The engineering default since Gate H.17 refuses it (section 3).
 
+### Money that may never arrive (open; Gate 4, 2 Dec 2026)
+
+No write-off, forgiveness or automatic settlement exists, and none is built until you decide each question below. Until then every case stays visible to the Owner (order list, Needs attention, Reports, the COD reconciliation) and nothing is recorded by itself.
+
+| Decision needed | What happens today | What a decision would set |
+| --- | --- | --- |
+| A delivered order whose every item came back, with money unpaid | Full total stays due; shown as "Returned, ৳ … unresolved"; the order cannot close | Whether nothing, the delivery charge, or return shipping is still owed, and how that is recorded |
+| Delivery charge on a returned order | Part of the total; never separated out | Whether it is owed when goods come back (by reason: size or preference, or wrong or defective) |
+| Return shipping | Recorded as a business cost; who pays follows the reason (customer for size or preference) but nothing charges the customer | Whether a customer's share is collected, deducted from a refund, or absorbed |
+| Courier losses | A courier can be recorded as keeping part of collected money (a deduction); a parcel the courier lost has no record type | Whether a lost or unpaid courier amount is written off, claimed, or kept open, and who records it |
+| Bad debt and write-offs | None: an unpaid amount stays due forever | Whether the Owner may write off an amount, with what reason, limit and record; it would be a new, audited money record (a reviewed migration), Owner-only, never a change to existing records |
+
 ## 5. Manual advance payments (22 Nov 2026; Draft — Founder Review)
 
 The founder's instruction of 22 Nov 2026 (requirements PM-1 to PM-6) added optional bKash, Nagad and bank transfer advance payments beside cash on delivery, verified by hand. How they were built ([ADR-0013](../adr/0013-staff-access-and-manual-payments.md)):

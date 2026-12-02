@@ -53,7 +53,7 @@ On a **phone**, the most used pages are at the bottom of the screen: **Dashboard
 | **Catalogue** | Categories, Catalogue checklist, Product reviews, Bulk import |
 | **Money and records** | Reports, Exports |
 | **Launch and setup** | Store setup, Storefront preview, Policies, Shop acceptance, Launch readiness |
-| **Settings** | Store settings, Delivery charges, Payment methods, Publication requirements, Staff & access, Account security, Photo storage |
+| **Settings** | All settings, Store settings, Delivery charges, Payment methods, Publication requirements, Staff & access, Account security, Photo storage |
 
 On a computer, **Launch and setup** and **Settings** are folded, because you use them less often. Click the group's name to open it. When you are on one of their pages, the group stays open. **Preview shop**, at the bottom of the menu, opens the storefront preview from any page. On a phone, **Menu** lists every page in two columns, grouped the same way.
 
@@ -333,7 +333,9 @@ Go to **Reports**. Pick a quick range (**Today**, **Last 7 days**, **This month*
 The figures at the top are in two groups, so order activity is never mistaken for money:
 
 - **Orders placed (activity, not money)** — how many orders came in and what they are worth.
-- **Money recorded** — what the courier collected, what was settled to you and what you refunded, by the date you entered each payment.
+- **Money recorded** — what the courier collected, what was settled to you, refunds you paid and advance payments you verified (less any you undid), by the date you entered each payment. Only you see this group.
+
+The dates are Bangladesh dates, both included; **Figures as of** says when they were read, and **Refresh** reads them again.
 
 **What these words mean**, under the figures, explains each money word in one line.
 
@@ -343,15 +345,15 @@ The report has three tabs:
 |---|---|
 | **Orders & performance** | How many orders, by source and status |
 | **COD & reconciliation** | Money collected, settled and still with the courier, plus every order with COD still open |
-| **Inventory & costs** | Stock received and sent, return and RTO costs |
+| **Inventory & costs** | **Stock now** (available to sell, on hand, reserved, awaiting inspection), stock received and sent, return and RTO costs |
 
 > "Order value" is the total of orders placed — **not profit**. Cancelled and unverified orders are included.
 
-If the reconciliation check ever turns red, the payment records don't match — don't rely on the COD numbers until it's fixed.
+The reconciliation keeps apart what is expected (not money yet), what the courier holds, and what you owe customers: **Owed by you to customers** is advance money to pay back on cancelled or returned orders. An order whose every item came back with money still unpaid has its own line (*unresolved*). If the reconciliation check ever turns red, the payment records don't match — don't rely on the COD numbers until it's fixed.
 
 **Printing:** press **Printable reconciliation** for an A4 copy.
 
-**Exports:** **Exports** gives you Excel, CSV or JSON files of orders, products or stock. In the dataset list, the ones marked *contains customer contact details* hold names, phone numbers and addresses: keep those files private and delete them when done. **Show all datasets** explains what each one holds.
+**Exports:** **Exports** gives you Excel, CSV or JSON files of orders, products, stock or money. Choose a dataset: **About this export** beside the form says what it holds, whether it has customer names, phone numbers and addresses (keep those files private and delete them when done), and which filters apply; filters that do not apply are greyed out. **Download** saves the file at once; nothing is kept on the server, and **Recent exports** lists each one with its filters. If an export cannot be made, a red message says why and no file is saved. Only you can export.
 
 On the **Orders & performance** tab, the bar shows orders by status; **Show the detail tables** opens the counts by source and by each status.
 
@@ -363,7 +365,9 @@ On a phone the tabs are called **Orders**, **COD** and **Inventory**, and each o
 
 ## 10. Shop settings
 
-Do these once, from **Settings → Store setup** (it shows a checklist):
+**Settings → All settings** shows every setting with its state (for example *Name and contact set*, *Cash on delivery only*); press one to open it. On each settings page the list of settings stays beside the page, so the next one is one press away. For a new shop, **Launch and setup → Store setup** lists what to do in order.
+
+The settings:
 
 | Setting | Why |
 |---|---|
@@ -373,6 +377,7 @@ Do these once, from **Settings → Store setup** (it shows a checklist):
 | **Policies** | Your delivery, return and privacy policies, in English and Bangla. The page starts with all four policies and their state; choose one to write, review or publish it |
 | **Publication requirements** | What every product must have before customers can see it |
 | **Account security** | Recovery codes |
+| **Photo storage** | Whether every product photo is stored, and how photos are backed up |
 
 > If the menu shows **"Your store — Set store name"**, your shop's name hasn't been entered yet. Click it to add it.
 
@@ -403,6 +408,12 @@ This card explains the two emails customers receive when they make an account wi
 
 Customers never need an email account to order.
 
+### Photos and backups
+
+**Settings → Photo storage** checks, when you open it, that every product photo still has its stored file, unchanged, and says so in one line with the figures beside it. If a photo is missing or changed, restore it from your photo backup.
+
+Photo backups are made on your own computer and locked with your passphrase; Admin never sees them, so the page shows no *last backup* date and cannot tell you whether a backup works. A backup is trusted only after its check (it opens the backup and compares every photo). Restoring is done by you or the person who set up your website, into an empty folder, never from Admin.
+
 ---
 
 ## 11. What your customers see
@@ -417,7 +428,8 @@ Customers never need an email account to order.
 
 The pages under **Launch and setup** help you get ready:
 
-- **Launch readiness** starts with how many things keep public checkout closed, each with its next step. Every section shows a count of its checks by status (for example *2 incomplete, 3 ready*) before the details.
+- **Storefront preview** opens the shop as customers will see it, drafts included, in English or Bangla, with links to the home page, the product list and the bag. It says plainly what is real (your products, prices, stock and delivery charges) and what is only a simulation (checkout records no order, takes no money and changes no stock). To check a phone, open it on your phone.
+- **Launch readiness** starts with a row of counts: launch blockers (what keeps public checkout closed), incomplete work, decisions waiting for you, checks not yet proven on the live site, and checks that are ready. Press a count to see only those checks. Each check says what it rests on and what comes next. Nothing on the page can open the shop.
 - **Shop acceptance** shows what matters for a test run on the test database; settings for the person who sets up the website are under *Technical details*.
 
 ---
@@ -470,16 +482,16 @@ The menu only shows each person the pages they may use. If they type the address
 **Invite someone**
 
 1. Open **Settings → Staff & access**.
-2. Under **Invite someone**, type their email and choose a role, then press **Send invitation**.
+2. In **Invite someone**, beside the list of people, type their email and choose a role, then press **Send invitation**.
 3. If email is set up, they receive a link by email. If not, the page shows the link **once**: copy it and send it to them privately (for example in WhatsApp). The link works **once, for 72 hours**.
 4. They open the link, type their name and choose a password (at least 15 characters), then sign in at **/admin** like you.
 
 Sending a new invitation to the same address stops the old link. You can **Revoke** an unused link under *Invitations and links*.
 
-**Change someone's access.** Under *People with access*, open **Manage …'s access**:
+**Change someone's access.** Under *People with access*, press **Manage access** on their row. A window opens with:
 
 - **Change role** — takes effect on their next page.
-- **Disable access** — signs them out everywhere at once; they cannot sign in until you **Re-enable access**. Use this the day someone leaves.
+- **Disable access** — asks first, then signs them out everywhere at once; they cannot sign in until you **Re-enable access**. Use this the day someone leaves.
 - **Sign out everywhere** — ends their sessions (for example a lost phone); their password still works.
 - **Email (or create) a set-password link** — for a forgotten password. Their old password keeps working until they use the link.
 

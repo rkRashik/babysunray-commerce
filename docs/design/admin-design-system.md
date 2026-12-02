@@ -1,6 +1,6 @@
 # BabySunRay Admin design system
 
-Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23. Gate 1 (shell and product workspace) and Gate 2 (dashboard) are accepted; Gate 3 (orders, stock and catalogue operations) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`) was rejected and is replaced here.
+Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23. Gates 1 (shell and product workspace), 2 (dashboard) and 3 (orders, stock and catalogue operations) are accepted; Gate 4 (reports, exports, staff, settings, preview, photo storage, launch) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`) was rejected and is replaced here.
 
 Purpose: how the private Admin looks and behaves after the rebuild, and how pages not yet rebuilt fit in. The storefront and the guest tracking page keep First Light (`docs/design/storefront-design-system.md`); nothing here changes them.
 
@@ -73,6 +73,10 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one me
 - Inventory (`/admin/inventory`): every size grouped by product, with on hand, reserved, available and one state in words (in stock, low, none available or all reserved, never stocked, not for sale); returned pieces awaiting inspection are counted apart from on hand. Filters are views of the same rows with their counts; the low line (3, 5 or 10) is a view. Receiving uses the product page's receipt panel. A size's own page puts receiving beside its history and the correction in a dialog.
 - Stock counts: counts in progress at the top with Resume; a count's lines show the system's figures and the difference as it is typed (a preview; the saved difference is the server's); review, apply and discard beside the lines.
 - Categories: rows of facts; Add and Edit in dialogs; a missing name is said in words.
+- Reports: one period bar (quick ranges and dates); figure strips that keep orders placed (not money) apart from money recorded; underline tabs; tables in one style shared with the printed copy; what the shop owes customers on its own line; stock now (available apart from on hand) on the stock tab.
+- Settings: an overview with each setting's state, and a side list of settings on every settings page. A stable setting is text until its Edit button (`EditableSection`); Save and Cancel; leaving with typed changes asks.
+- Staff: people as rows with one Manage access dialog each (role, sign-out, set-password link, disable with a question); inviting beside the list; the five roles as a compact grid.
+- Launch readiness and photo storage: counts first, then the details; a state the system cannot know (a backup's date or validity) is said, never guessed.
 - Review and publish: reviewing and publishing are two steps, each with its own state and control; what is still needed is listed once, each with Fix; the rest of the checklist is folded.
 
 ## Rebuild status
@@ -81,8 +85,9 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one me
 | --- | --- |
 | Shell and navigation, new product, every section of the product workspace, never stocked | Rebuilt to Concept A (Gate 1) |
 | Dashboard, every role | Rebuilt to Concept A (Gate 2) |
-| Orders list and order page, quick view, inventory, stock detail, stock counts, categories, catalogue checklist, product reviews, import | Rebuilt to Concept A (Gate 3), awaits the founder's review |
-| Product list, every other Admin page | First Light components in the new palette, inside the new shell |
+| Orders list and order page, quick view, inventory, stock detail, stock counts, categories, catalogue checklist, product reviews, import | Rebuilt to Concept A (Gate 3) |
+| Reports, exports, staff and access, settings overview and frame, storefront preview, photo storage, launch readiness, store setup, new assisted order | Rebuilt to Concept A (Gate 4), awaits the founder's review |
+| Product list, settings page contents, policies, shop acceptance | First Light components in the new palette at the full Admin width, with Concept A panels (`Section`, `EditableSection`); not rebuilt |
 
 The `.ad .of` rules in `globals.css` that redraw First Light components are removed page by page as pages move to `src/components/ui`. Leaving settings pages with unsaved changes still uses the browser's dialog (`useLeaveGuard`).
 

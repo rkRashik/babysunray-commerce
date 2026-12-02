@@ -23,9 +23,11 @@ Machine: a laptop (Intel Core i7-9750H, 32 GB), Node.js 24, local PostgreSQL 18,
 | Review state of 50 products | 5 | |
 | Launch readiness page | 603 | digests of all 5,000 products' content (360 ms) and the integrity checks |
 | Orders list: first page / page 4,000 (keyset) / by number | 1.3 / 1.2 / 0.7 | |
-| Orders "needs attention" filter | 65 | walks the whole `orders_created_at_idx` when few orders match (see below) |
+| Orders "needs attention" filter | 126 | walks the whole `orders_created_at_idx` when few orders match (see below); 65 before 2 Dec 2026, when the reasons "closed before it was paid" and "every item returned, unresolved" (a check of the returns) joined it |
 | Dashboard, all the Owner's parts (7 or 30 days) | 237 | one read-only snapshot; measured 2026-12-01 (the 112 ms before it was queues and stock only, read beside two more transactions for the money) |
-| Period report over 365 days | 79 | |
+| Period report over 365 days | 79 | 129 in the 2 Dec 2026 run (same code path; this computer's run-to-run spread) |
+| COD reconciliation (Reports, Owner) | 56 | every open COD order and the outstanding buckets, the returned-in-full line included; measured 2 Dec 2026 |
+| Inventory list, every size / a search | 105 / 44 | one bounded read of up to 2,000 of the 15,000 sizes with their state; measured 2 Dec 2026 |
 | One guest submission (inactive service) | 44 | includes the overdue sweep, reservation and tracking link |
 | Orders export, 20,000 rows: CSV / XLSX | 1,017 / 1,547 | 5.4 MiB CSV; rows read from a server-side cursor in batches of 500 |
 | Bulk import preview, 1,000 rows | 53 | |

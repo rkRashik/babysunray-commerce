@@ -27,6 +27,21 @@ An **inspection list** for whoever may receive stock: one row per quarantined pi
 - A new read in the inventory module (for example `readInspectionQueue(db, principal)`) that selects only the columns above, so the boundary is in the query and not in the page.
 - The Server Action and the API route both check the same permission, and the API answers with the inspected piece, not the order.
 
+## Implementable design (preferred separation, Gate 4)
+
+| Step | Who | Permission | What changes |
+| --- | --- | --- | --- |
+| See the pieces waiting | Inventory Staff, Store Manager, Owner | `returns:inspect` (new) | Nothing: a read through the inventory module, columns above only |
+| Record findings | Same | `returns:inspect` | The piece moves from `awaiting_inspection` to `findings_recorded`, with a finding (`resellable` or `not_resellable`), a note, who and when. No stock moves |
+| Decide what happens to the stock | Store Manager or Owner | `stock:adjust` (existing) | `findings_recorded` to `restocked` (one `return_restock` movement, as today) or `rejected` |
+| Decide the return and any refund | Owner | `returns:decide`, `payments:record` (existing) | Unchanged |
+
+What it needs, and why it is not built: a new permission given to the Inventory role, a new state and three columns on `quarantine_items` (a reviewed migration), a new read and a second operation. Each changes the established access policy (ADR-0013, ADR-0014), so it waits for these founder decisions:
+
+1. May Inventory Staff record inspection findings at all (a new permission for that role)?
+2. Should putting pieces back on sale need a second person (the two-step version above), or may whoever inspects also restock (as the Owner and Store Manager do today)?
+3. May the inspection list show a short order reference, or nothing that links a piece to an order?
+
 ## Audit and approval
 
 - Recording stays as it is: one idempotent operation (`orders.inspect`), the version check on the order, who and when on the row and in the history, one ledger movement at most per piece.

@@ -19,7 +19,8 @@ import { setDeliveryZoneOnce } from "../../src/modules/orders/operations";
 import { listOrders, orderQueueCounts } from "../../src/modules/orders/queries";
 import { readDashboard } from "../../src/modules/reports/dashboard";
 import { parseDateRange } from "../../src/modules/reports/dates";
-import { getPeriodReport } from "../../src/modules/reports/summary";
+import { getCodReconciliation, getPeriodReport } from "../../src/modules/reports/summary";
+import { readInventory } from "../../src/modules/inventory/stock-list";
 import { getPreviewProduct, listPreviewProducts, previewFacets, quoteCart } from "../../src/modules/storefront/service";
 import { clearAuthState, createTestAuth, createVerifiedOwner } from "../support/auth";
 import { testImage } from "../support/images";
@@ -187,6 +188,10 @@ it("orders: list pages, attention filter, dashboard, a year's report, guest subm
   const today = new Date().toISOString().slice(0, 10);
   const yearAgo = new Date(Date.now() - 364 * 86_400_000).toISOString().slice(0, 10);
   await measure("reports.period.365days", () => getPeriodReport(db, owner, parseDateRange(yearAgo, today)));
+  // Gate 3 and 4 reads: the COD reconciliation behind Reports (with the returned-in-full exception) and the inventory list.
+  await measure("reports.codReconciliation", () => getCodReconciliation(db, owner), "every open COD order and the outstanding buckets");
+  await measure("inventory.list.all", () => readInventory(db, owner, { filter: "all", low: 3 }), "bounded at 2,000 sizes of 15,000");
+  await measure("inventory.list.search", () => readInventory(db, owner, { q: "PERF-77", filter: "all", low: 3 }));
   await explain("orders.attention", sql`select id from orders where order_status = 'verification_expired' or (order_status = 'pending_verification' and verification_expires_at <= now()) or exists (select 1 from cancellation_requests c where c.order_id = orders.id and c.status = 'open') order by created_at desc, id desc limit 26`);
 
   // One guest submission into the full catalogue (a reviewed, published product).
