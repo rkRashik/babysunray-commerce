@@ -1179,7 +1179,7 @@
   .of .of-nav-link:focus-visible {
     outline-color: var(--color-sf-sun-glow);
   }
-  /* The phone's bottom bar and its Menu (shell.tsx, admin-menu.tsx): icon and word together, the current item capped in amber. */
+  /* The phone's bottom bar and its Menu (shell.tsx, shell-client.tsx): icon and word together, the current item capped in amber. */
   .of {
     --of-bar-h: 4.25rem;
   }
