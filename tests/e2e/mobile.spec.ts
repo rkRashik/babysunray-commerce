@@ -72,15 +72,14 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await noSideScroll(page);
 
   await page.getByRole("link", { name: `Stock of ${sku}` }).tap();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(sku);
+  await expect(page.getByRole("main")).toContainText(sku);
   await noSideScroll(page);
   const receive = page.getByRole("region", { name: "Receive stock" });
   await receive.getByLabel("Units received").fill("3");
   await receive.getByRole("button", { name: "Record receipt" }).tap();
   await expect(page.getByRole("status")).toHaveText("Stock receipt recorded.");
 
-  await openPanel(page, "Adjust stock");
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Remove units").tap();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("1");
   await adjust.getByLabel("Reason").fill("Mobile recount");
@@ -111,9 +110,10 @@ test("dashboard, reports, exports and a stock count on a phone, without sideways
     await noSideScroll(page);
   }
   await page.goto("/admin/stock-counts");
-  await page.getByLabel("Only the SKUs listed below").tap();
-  await page.getByLabel("SKUs to count").fill(sku);
-  await page.getByRole("button", { name: "Start count" }).tap();
+  const start = await openPanel(page, "Start count");
+  await start.getByLabel("Only the SKUs listed below").tap();
+  await start.getByLabel("SKUs to count").fill(sku);
+  await start.getByRole("button", { name: "Start count" }).tap();
   await expect(page.getByRole("status").first()).toContainText("Stock count started");
   await noSideScroll(page);
   await page.getByLabel(`Counted units of ${sku}`).fill("2");

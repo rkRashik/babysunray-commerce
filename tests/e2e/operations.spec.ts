@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import readXlsxFile from "read-excel-file/node";
-import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, testDatabase, acceptConfirmations, signOutFromMenu } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, openPanel, seedSku, signIn, testDatabase, acceptConfirmations, signOutFromMenu } from "./support";
 
 // Dashboard, reports, exports, printing and physical stock counts in a real browser, against the real server,
 // Better Auth and PostgreSQL (babysunray_test). Fictional data only.
@@ -184,9 +184,10 @@ test("exports refuse other origins and anyone signed out", async ({ page, playwr
 async function startCount(page: Page, sku: string) {
   await nav(page).getByRole("link", { name: "Stock counts" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Stock counts" })).toBeVisible();
-  await page.getByLabel("Only the SKUs listed below").check();
-  await page.getByLabel("SKUs to count").fill(sku.toLowerCase());
-  await page.getByRole("button", { name: "Start count" }).click();
+  const start = await openPanel(page, "Start count");
+  await start.getByLabel("Only the SKUs listed below").check();
+  await start.getByLabel("SKUs to count").fill(sku.toLowerCase());
+  await start.getByRole("button", { name: "Start count" }).click();
   await expect(page.getByRole("status").first()).toContainText("Stock count started");
   return page.url().split("?")[0];
 }
@@ -207,7 +208,7 @@ test("a stock count: enter, resume, review, refuse without a reason, apply once"
 
   // Interrupted: leave and come back later.
   await page.goto("/admin/stock-counts");
-  await page.getByRole("status").getByRole("link", { name: /^resume/ }).first().click();
+  await page.getByRole("region", { name: /^In progress/ }).getByRole("link", { name: /^Resume/ }).first().click();
   await expect(page.getByLabel(`Counted units of ${sku}`)).toHaveValue("7");
   await expect(page.getByTestId("review-summary")).toContainText("1 with a difference");
   await expect(page.getByRole("list", { name: "Proposed corrections" })).toContainText("+2");

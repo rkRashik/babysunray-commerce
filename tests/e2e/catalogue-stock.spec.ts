@@ -60,7 +60,7 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   await expect(row).toContainText("0-3M");
 
   await row.getByRole("link", { name: `Stock of ${sku}` }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(sku);
+  await expect(page.getByRole("main")).toContainText(sku);
   expect(await onHand(page)).toBe("0");
 
   const receive = page.getByRole("region", { name: "Receive stock" });
@@ -70,8 +70,7 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   await expect(page.getByRole("status")).toHaveText("Stock receipt recorded.");
   expect(await onHand(page)).toBe("12");
 
-  await openPanel(page, "Adjust stock");
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Remove units").check();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("2");
   await adjust.getByLabel("Reason").fill("Two damaged in storage");
@@ -127,8 +126,7 @@ test("a retry after a lost response does not record the movement twice", async (
     }
     await route.continue();
   });
-  await openPanel(page, "Adjust stock");
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Add units").check();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("7");
   await adjust.getByLabel("Reason").fill("Found in back room");
@@ -193,8 +191,7 @@ test("wrong inputs get understandable errors and keep what was typed", async ({ 
     await submitAndWait(page, receive.getByRole("button", { name: "Record receipt" }));
     await expect(receive.getByRole("alert")).toBeVisible();
   }
-  await openPanel(page, "Adjust stock");
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Remove units").check();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("1");
   await adjust.getByLabel("Reason").fill("Counting error");

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   ArrowUpRight,
+  Boxes,
   BarChart3,
   ClipboardCheck,
   ClipboardList,
@@ -44,7 +45,7 @@ import { currentPrincipal } from "../_lib/session";
 import { stagingDatabase } from "../_lib/staging";
 import { CommandMenu, MobileMenuButton, NavGroup, UserMenu } from "./shell-client";
 
-type Current = "neverstocked" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
+type Current = "inventory" | "neverstocked" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
 
 // Admin's navigation, grouped by the work it serves, the daily pages first. Every Admin screen is reachable from here.
 // Groups used now and then (`fold`) fold in the desktop sidebar unless the current page is in them, so the daily groups fit
@@ -59,6 +60,8 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
       { key: "dashboard", href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: null },
       { key: "orders", href: "/admin/orders", label: "Orders", icon: ClipboardList, permission: "orders:read" },
       { key: "products", href: "/admin", label: "Products", icon: Shirt, permission: "catalog:read" },
+      // Every size's stock, product by product.
+      { key: "inventory", href: "/admin/inventory", label: "Inventory", icon: Boxes, permission: "stock:read" },
       // Active sizes without any stock movement, for whoever may receive stock.
       { key: "neverstocked", href: "/admin/never-stocked", label: "Never stocked", icon: PackagePlus, permission: "stock:receive" },
       { key: "counts", href: "/admin/stock-counts", label: "Stock counts", icon: PackageCheck, permission: "stock:count" },
