@@ -193,13 +193,29 @@ export async function fillNewProduct(page: Page, v: { slug?: string; nameEn?: st
 }
 
 /** Opens an Admin action panel (a details element with this summary) unless it is already open. */
-export async function openPanel(page: Page, label: string): Promise<void> {
+/**
+ * Opens a less frequent task by its label and returns where its form is: a dialog opened by a button of that name (rebuilt
+ * pages), or a folded panel (`details.of-panel`) on pages not rebuilt yet.
+ */
+export async function openPanel(page: Page, label: string): Promise<Locator> {
+  const trigger = page.getByRole("button", { name: label, exact: true });
+  if (await trigger.count()) {
+    // The dialog the button opens (its title may say more than the button).
+    const dialog = page.getByRole("dialog");
+    // `next dev` can reload a page while it compiles, closing a dialog just opened; retry until it stays open.
+    await expect(async () => {
+      if (!(await dialog.isVisible())) await trigger.click();
+      await expect(dialog).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+    return dialog;
+  }
   const panel = page.locator("details.of-panel").filter({ has: page.locator("summary", { hasText: label }) });
   // `next dev` can reload a page while it compiles, closing a panel just opened; retry until it stays open.
   await expect(async () => {
     if ((await panel.getAttribute("open")) === null) await panel.locator("summary").click();
     await expect(panel).toHaveAttribute("open", "", { timeout: 2_000 });
   }).toPass();
+  return panel;
 }
 
 /** No WCAG 2.1 A or AA violation that axe can detect on the page as it is now. */

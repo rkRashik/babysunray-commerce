@@ -68,3 +68,11 @@ export function dhakaDayStart(date: string): Date {
 export function rangeInstants(range: DateRange): { start: Date; end: Date } {
   return { start: dhakaDayStart(range.from), end: dhakaDayStart(addDays(range.to, 1)) };
 }
+
+/** An open-ended inclusive Dhaka date range (either side may be left out) as UTC bounds; the dates are validated. */
+export function optionalRangeInstants(from: string | undefined, to: string | undefined): { start?: Date; end?: Date } {
+  const start = from ? dhakaDayStart(calendarDate(from, "from")) : undefined;
+  const end = to ? dhakaDayStart(addDays(calendarDate(to, "to"), 1)) : undefined;
+  if (from && to && from > to) throw invalidInput("from", "must not be after the end date");
+  return { start, end };
+}

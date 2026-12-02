@@ -12,7 +12,7 @@ import { formatOrderNumber, ZONE_LABELS } from "@/modules/orders/rules";
 import type { Dashboard, QueueOrder, ReturnQueue, Work } from "@/modules/reports/dashboard";
 import type { SetupStep } from "@/modules/settings/progress";
 import { bdt, label as statusLabel, relative, tone } from "../../orders/_components/labels";
-import { Panel, plural, RowLink } from "./panel";
+import { Panel, plural, RowLink } from "../../_components/work-panel";
 
 // Order work: what needs someone, the orders to move on, and the latest ones. The counts are the order list's own queues, so a
 // count and the list it opens always agree. Each thing to do appears in one place only: the everyday steps under "Orders to

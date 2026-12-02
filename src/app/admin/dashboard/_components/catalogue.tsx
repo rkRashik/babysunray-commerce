@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import type { DraftRow, PreparationOverview } from "@/modules/catalogue/preparation";
 import { type PreparationItem, READINESS_ITEMS } from "@/modules/catalogue/readiness";
-import { Panel, plural, RowLink } from "./panel";
+import { Panel, plural, RowLink } from "../../_components/work-panel";
 import { placed } from "./work";
 
 const LABEL = Object.fromEntries(READINESS_ITEMS.map((i) => [i.id, i.label])) as Record<PreparationItem, string>;

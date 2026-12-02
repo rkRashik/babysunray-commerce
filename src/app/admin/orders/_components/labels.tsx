@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import type { OrderView } from "@/modules/orders/access";
 import { formatTaka } from "@/modules/storefront/i18n";
 
@@ -157,5 +158,16 @@ export function Dimensions({ order, compact = false }: { order: Pick<OrderView, 
         </div>
       ))}
     </dl>
+  );
+}
+
+const BADGE_TONE = { wait: "warning", ok: "success", move: "info", bad: "danger", quiet: "neutral" } as const;
+/** A status as a word in the Admin badge (src/components/ui); the tone only groups it. */
+export function OrderBadge({ value, dimension, text, testId }: { value: string; dimension: string; text?: string; testId?: string }) {
+  return (
+    <Badge tone={BADGE_TONE[tone(value)]} data-testid={testId}>
+      <span className="sr-only">{dimension}: </span>
+      {text ?? label(value)}
+    </Badge>
   );
 }

@@ -9,7 +9,7 @@ import { formatCountNumber } from "@/modules/inventory/counts";
 import type { Movement, Stock, StockRow, StockState } from "@/modules/reports/dashboard";
 import { formatTime } from "../../_components/shell";
 import { placed } from "./work";
-import { Panel, RowLink } from "./panel";
+import { Panel, RowLink } from "../../_components/work-panel";
 
 // Stock in the words of the product pages: on hand is every piece in the room, reserved is held for orders, available is the
 // rest. "None available" was stocked before; "Never stocked" has no stock record at all, which does not say stock is expected.

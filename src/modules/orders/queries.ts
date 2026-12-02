@@ -16,6 +16,7 @@ import {
 } from "@/db/schema";
 import { validateId } from "../catalogue/rules";
 import { DomainError, invalidInput } from "../domain-error";
+import { optionalRangeInstants } from "../reports/dates";
 import type { Order } from "./internal";
 import { normalizeBdPhone, type OrderStatus, parseOrderNumber } from "./rules";
 
@@ -204,11 +205,11 @@ export function classifyOrderSearch(raw: unknown): OrderSearch | null {
 
 const escapeLike = (term: string) => `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-export type OrderListOptions = { limit: number; status?: OrderStatus; attention?: boolean; /** False: "needs attention" without its money reasons. */ attentionMoney?: boolean; queue?: OrderQueue; number?: string; search?: OrderSearch; after?: OrderKey };
+export type OrderListOptions = { limit: number; status?: OrderStatus; attention?: boolean; /** False: "needs attention" without its money reasons. */ attentionMoney?: boolean; queue?: OrderQueue; number?: string; search?: OrderSearch; after?: OrderKey; /** Placed on these Dhaka calendar days (YYYY-MM-DD, inclusive); either may be left out. */ placedFrom?: string; placedTo?: string };
 
 /**
  * Orders newest first, in keyset pages. Filters: commercial status, "needs attention" (pending past its
- * deadline, expired, or with an open cancellation request), a work queue, the order number, and a search (number, exact
+ * deadline, expired, or with an open cancellation request), a work queue, the order number, the Dhaka days it was placed on, and a search (number, exact
  * normalized phone, or part of the customer's name). Each page is bounded (at most 100 rows) and ordered by the
  * (created_at, id) index; the caller keeps contact details out of URLs. Not permission-checked: pages and the API read
  * through access.ts.
@@ -226,6 +227,7 @@ export async function listOrders(
     number = parsed;
   }
   const search = options.search;
+  const placed = optionalRangeInstants(options.placedFrom, options.placedTo);
   const rows = await db
     .select({ order: orders, key: createdAtKey, openRequest: sql<boolean>`${openRequest}` })
     .from(orders)
@@ -238,6 +240,8 @@ export async function listOrders(
         search?.kind === "name" ? sql`normalize(${orders.customerName}, NFC) ilike ${escapeLike(search.name)}` : undefined,
         queue ? queueCondition(queue) : undefined,
         attention ? attentionCondition(options.attentionMoney !== false) : undefined,
+        placed.start ? sql`${orders.createdAt} >= ${placed.start.toISOString()}::timestamptz` : undefined,
+        placed.end ? sql`${orders.createdAt} < ${placed.end.toISOString()}::timestamptz` : undefined,
         after ? sql`(${orders.createdAt}, ${orders.id}) < (${after.createdAt}::timestamptz, ${validateId(after.id, "cursor")}::uuid)` : undefined,
       ),
     )

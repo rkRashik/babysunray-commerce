@@ -2,6 +2,7 @@
 
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 /** Copies a value shown on the page (for example an address for the courier). Nothing leaves the browser. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
@@ -20,11 +21,11 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   };
   return (
     <>
-      <button type="button" onClick={copy} className="of-btn of-btn-line of-btn-sm shrink-0">
+      <Button type="button" variant="outline" size="sm" onClick={copy}>
         {copied ? <Check aria-hidden="true" size={15} /> : <Copy aria-hidden="true" size={15} />}
         {copied ? "Copied" : "Copy"}
         <span className="sr-only"> {label}</span>
-      </button>
+      </Button>
       <span role="status" className="sr-only">
         {copied ? `${label} copied` : ""}
       </span>

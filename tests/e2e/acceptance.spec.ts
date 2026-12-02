@@ -119,13 +119,13 @@ test("founder acceptance: publish, shop as a separate customer, place a real COD
   await expect(dimension(page, "fulfilment")).toHaveText("Dispatched");
   await expect(page.getByTestId("deliver-note")).toContainText("No courier system is connected");
   await step(page, "Record delivery");
-  const cod = page.getByRole("region", { name: "Cash on delivery" });
-  await openPanel(page, "Record a payment");
+  let cod = page.getByRole("region", { name: "Cash on delivery" });
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Courier collected").check();
   await cod.getByLabel("Amount (BDT)").fill("1760");
   await cod.getByRole("button", { name: "Record amount" }).click();
   await expect(dimension(page, "payment")).toHaveText("Collected, not fully settled");
-  await openPanel(page, "Record a payment");
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Settled to me").check();
   await cod.getByLabel("Amount (BDT)").fill("1760");
   await cod.getByRole("button", { name: "Record amount" }).click();

@@ -40,7 +40,10 @@ type Props = {
   submitLabel: string;
   children?: React.ReactNode;
   variant?: "primary" | "secondary";
-  /** Asked before an irreversible-looking action (archive, publish, remove), as "Question? What happens.". Cancel sends nothing. */
+  /**
+   * Asked before an irreversible-looking action (archive, publish, remove), as "Question? What happens.". Cancel sends nothing.
+   * `{field}` is replaced with what is typed in that field ("not entered" when empty), so the question can repeat it.
+   */
   confirm?: string;
   /** Drawn as destructive (archive, remove, delete): the confirmation's button, or the submit button when there is none. */
   danger?: boolean;
@@ -79,7 +82,8 @@ export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, c
   const errorRef = useRef<HTMLParagraphElement>(null);
   const confirmed = useRef(false);
   const [asking, setAsking] = useState(false);
-  const [question, ...rest] = (confirm ?? "").split(/(?<=\?)\s+/);
+  const [asked, setAsked] = useState(confirm ?? "");
+  const [question, ...rest] = asked.split(/(?<=\?)\s+/);
   // After an error, focus goes to the field it names, so it can be corrected at once; otherwise to the message itself.
   useEffect(() => {
     if (!state.error) return;
@@ -121,6 +125,8 @@ export function ActionForm({ action, idempotencyKey, hidden = {}, submitLabel, c
         // The first press asks; the dialog's own button submits again with the answer.
         if (confirm && !confirmed.current) {
           event.preventDefault();
+          const typed = new FormData(event.currentTarget);
+          setAsked(confirm.replace(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g, (_, name: string) => String(typed.get(name) ?? "").trim() || "not entered"));
           setAsking(true);
         }
         confirmed.current = false;

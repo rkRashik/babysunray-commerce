@@ -117,7 +117,8 @@ export function orderView(principal: Principal, order: OrderDetail) {
     referenceWaiting: advancePayments.some((a) => a.status === "submitted"),
     /** An approved return with nothing received is completed without a refund. */
     nothingReceived: held === 0,
-    returns: returns.map(({ returnShippingCostPaisa, ...r }) => (void returnShippingCostPaisa, r)),
+    // Whether a return shipping cost was entered, so whoever entered it can see that it was; the amount is in `finance`.
+    returns: returns.map(({ returnShippingCostPaisa, ...r }) => ({ ...r, costRecorded: returnShippingCostPaisa !== null })),
     // Without each event's detail, which may hold amounts.
     events: events.filter((e) => finance || !FINANCE_EVENTS.has(e.event)).map(({ id, event, actorType, actorRef, actorUserId, createdAt }) => ({ id, event, actorType, actorRef, actorUserId, createdAt })),
     allowed: finance ? allowed : new Set([...allowed].filter((a) => !MONEY_ACTIONS.has(a))),

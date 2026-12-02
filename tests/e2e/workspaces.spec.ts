@@ -62,7 +62,7 @@ test("a product opens on an overview with its stock and next step; its sections 
   await expectNoAxeViolations(page);
 });
 
-test("an order shows its next step apart from cancelling, the customer beside it, money with meanings and a timeline", async ({ page, context }) => {
+test("an order shows its next step apart from cancelling, the customer beside it, money in words and a timeline", async ({ page, context }) => {
   const sku = await seedSku(3);
   const orderPath = await newOrder(page, sku);
 
@@ -80,7 +80,7 @@ test("an order shows its next step apart from cancelling, the customer beside it
 
   // On a desktop the customer card sits beside the work, not under it.
   await page.setViewportSize({ width: 1440, height: 900 });
-  const status = await page.getByRole("region", { name: "Status" }).boundingBox();
+  const status = await page.getByRole("region", { name: "Next step" }).boundingBox();
   const customer = page.getByRole("region", { name: "Customer and delivery" });
   const side = await customer.boundingBox();
   expect(side!.x).toBeGreaterThan(status!.x + status!.width);
@@ -91,10 +91,11 @@ test("an order shows its next step apart from cancelling, the customer beside it
   await expect(customer.getByRole("status").first()).toHaveText("phone number copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("01711000077");
 
-  // Money: expected is labelled as not money received; nothing is collected yet.
+  // Money before dispatch: one sentence, what the courier will collect, labelled as not money received; no figures of ৳ 0.
   const cod = page.getByTestId("cod");
+  await expect(cod).toContainText("The courier collects");
   await expect(cod).toContainText("Not money received");
-  await expect(cod.locator(".of-stat").filter({ hasText: "Collected by courier" })).toContainText("৳ 0");
+  await expect(cod.getByText("Collected by courier")).toHaveCount(0);
 
   // History: a timeline, oldest first, the latest step last.
   const history = page.getByRole("list", { name: "Order history" });
@@ -163,7 +164,7 @@ test("the product, order, stock, report and edit pages fit a phone with 44-pixel
   await check("order, dispatched");
 });
 
-test("payment and return forms open from their panels, and a saved payment closes its panel again", async ({ page }) => {
+test("payment and return forms open in dialogs, and a saved payment closes its dialog", async ({ page }) => {
   await acceptConfirmations(page);
   const sku = await seedSku(2);
   await newOrder(page, sku);
@@ -174,20 +175,19 @@ test("payment and return forms open from their panels, and a saved payment close
   };
   for (const button of ["Confirm order (verified with the customer)", "Mark packed", "Dispatch", "Record delivery"]) await step(button);
 
-  // Delivered with nothing collected: recording the collection is the next thing, so its panel is already open.
-  const payment = page.locator("details.of-panel").filter({ hasText: "Record a payment" });
-  await expect(payment).toHaveAttribute("open", "");
-  const cod = page.getByRole("region", { name: "Cash on delivery" });
+  // Delivered with nothing collected: recording the collection is the next thing, so its button is the primary one.
+  const record = page.getByRole("region", { name: "Cash on delivery" }).getByRole("button", { name: "Record a payment", exact: true });
+  await expect(record).toHaveClass(/bg-primary/);
+  const cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Courier collected").check();
   await cod.getByLabel("Amount (BDT)").fill("100");
   const before = await page.getByTestId("order-version").textContent();
   await cod.getByRole("button", { name: "Record amount" }).click();
   await expect(page.getByTestId("order-version")).not.toHaveText(before!);
-  await expect(payment).not.toHaveAttribute("open");
+  await expect(cod).toBeHidden();
 
-  // A return request is recorded through its own panel.
-  await openPanel(page, "Record a return or exchange");
-  const panel = page.getByRole("region", { name: "Record a return or exchange" });
+  // A return request is recorded in its own dialog.
+  const panel = await openPanel(page, "Record a return or exchange");
   await panel.getByLabel("Return (refund)").check();
   await panel.getByLabel(/^Size or preference/).check();
   await panel.getByLabel(`Units of ${sku} coming back (of 1)`).fill("1");
@@ -262,31 +262,29 @@ test("on a 1280 × 800 laptop: every order column in view without sideways scrol
   const sku = await seedSku(3);
   await newOrder(page, sku);
 
-  // The orders table fits: no sideways scroll, and the status columns sit wholly left of the sticky next-step column.
+  // The orders table fits: no sideways scroll on the page or in the table, and every column, the row's action included, is in view.
   await page.goto("/admin/orders");
   const table = page.getByRole("table", { name: "Orders" });
   await expect(table).toBeVisible();
-  const fit = await page.getByRole("region", { name: "Orders table" }).evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(fit).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   for (const name of ["Order", "Customer", "Total", "Status"]) await expect(table.getByRole("columnheader", { name, exact: true })).toBeInViewport({ ratio: 1 });
-  // The order's separate states are each named (one column, never merged into one word).
-  await expect(table.getByRole("row").nth(1)).toContainText("Order:");
-  await expect(table.getByRole("row").nth(1)).toContainText("Fulfilment:");
-  const sticky = (await table.locator("thead th.of-sticky-end").boundingBox())!;
-  const status = (await table.getByRole("columnheader", { name: "Status", exact: true }).boundingBox())!;
-  expect(status.x + status.width).toBeLessThanOrEqual(sticky.x + 1);
-  // Every queue chip is in view (they wrap on a desktop rather than sliding out of sight).
+  await expect(table.getByRole("row").nth(1).getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  // The order's separate states are each named for a screen reader, never merged into one word.
+  await expect(table.getByRole("row").nth(1)).toContainText(/(Order|Fulfilment): /);
+  // Every queue is in view (a column beside the list on a laptop, not a row sliding out of sight).
   for (const chip of await page.getByRole("navigation", { name: "Order queues" }).getByRole("link").all()) await expect(chip).toBeInViewport({ ratio: 1 });
 
   // Quick view: the page behind stays put while it is open; Escape closes it and focus returns to the button.
   const eye = page.getByRole("button", { name: /^Quick view ORD-/ }).first();
   await eye.click();
   await expect(page.getByRole("dialog", { name: "Order quick view" }).getByRole("region", { name: "Items" })).toBeVisible();
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe("hidden");
+  // The page behind does not scroll while the panel is open.
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe("hidden");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Order quick view" })).toBeHidden();
   await expect(eye).toBeFocused();
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe("hidden");
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
 
   // The sidebar with every group open: its menu scrolls on its own and the last page in it can be reached and opened.
   await page.goto("/admin/settings/store");

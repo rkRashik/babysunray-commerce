@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { Activity, Money, PeriodMoney } from "@/modules/reports/dashboard";
 import { bdt } from "../../orders/_components/labels";
-import { Panel, PanelLink, plural } from "./panel";
+import { Panel, PanelLink, plural } from "../../_components/work-panel";
 import { TrendChart, type TrendDay } from "./trend-chart";
 
 // Money as it is recorded, each kind kept apart. "Received" is what reached the business: COD the couriers settled and advance

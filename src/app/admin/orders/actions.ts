@@ -125,6 +125,8 @@ export async function searchOrdersAction(form: FormData): Promise<void> {
   if (/^[a-z_]{1,40}$/.test(status)) params.set("status", status);
   if (isOrderQueue(queue)) params.set("queue", queue);
   if (text(form, "attention") === "true") params.set("attention", "true");
+  // Dates stay in the address (no personal data); the list checks them.
+  for (const name of ["from", "to"]) if (/^\d{4}-\d{2}-\d{2}$/.test(text(form, name))) params.set(name, text(form, name));
   const search = classifyOrderSearch(term);
   const store = await cookies();
   const base = { name: SEARCH_COOKIE, path: "/admin/orders" };
