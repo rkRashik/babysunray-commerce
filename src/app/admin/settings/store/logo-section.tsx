@@ -57,9 +57,9 @@ export function LogoSection({
   }
 
   return (
-    <section aria-labelledby="section-logo" className="of-card space-y-4 p-5 lg:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="section-logo" className="text-[1.0625rem] font-bold">
+    <section aria-labelledby="section-logo" className="min-w-0 rounded-xl border bg-card shadow-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <h2 id="section-logo" className="text-[0.9375rem] font-semibold">
           Logo
         </h2>
         {replacing ? (
@@ -73,6 +73,7 @@ export function LogoSection({
           </button>
         )}
       </div>
+      <div className="space-y-4 border-t px-5 py-4">
       {error ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
           {error} The logo in use has not changed.
@@ -120,6 +121,7 @@ export function LogoSection({
           ) : null}
         </div>
       )}
+      </div>
     </section>
   );
 }

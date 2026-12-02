@@ -107,12 +107,22 @@ test("the COD list: every row adds up, the rows are the totals, and a fully prep
   // An order closed with nothing collected is still there, and says it is closed.
   expect(read.filter((r) => r.fulfilment === "Delivered, closed").map((r) => r.amounts[5] > 0)).toEqual([true]);
   await expect(page.getByTestId("outstanding")).toContainText("of these, already closed");
+  const [due] = await sql<Record<string, string>>(
+    `select count(*) n, coalesce(sum(least(advance_received_paisa - advance_refunded_paisa, cod_collected_paisa + advance_received_paisa - refunded_paisa - advance_refunded_paisa)), 0) owed from orders
+      where (order_status = 'cancelled' or (order_status = 'confirmed' and fulfilment_status = 'rto_received'))
+        and least(advance_received_paisa - advance_refunded_paisa, cod_collected_paisa + advance_received_paisa - refunded_paisa - advance_refunded_paisa) > 0`,
+  );
+  const owedRow = page.getByTestId("outstanding").getByRole("row", { name: /^Advance money to pay back/ });
+  await expect(owedRow).toContainText(taka(Number(due.owed)));
   // One verification undone after delivery: the row says what was still paid in advance and collects only the rest.
   expect(read.filter((r) => r.amounts[1] > 0).map((r) => r.amounts[5])).toContain(45_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("cod-cards").getByText("Paid in advance").first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectNoAxeViolations(page);
+  // The stock tab adds the stock now: available apart from on hand.
+  await page.goto("/admin/reports?tab=inventory");
+  await expect(page.getByTestId("report-stock-now")).toContainText("Available to sell");
   // The payment records name each entry for what it is, never an advance as a refund.
   const [undone] = await sql<{ id: string }>("select o.id from orders o join payment_entries e on e.order_id = o.id where e.kind = 'advance_reversed' and o.fulfilment_status = 'delivered'");
   await page.goto(`/admin/orders/${undone.id}`);

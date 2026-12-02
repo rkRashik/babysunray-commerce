@@ -2,6 +2,8 @@
 
 import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { CancelEdit } from "./action-form";
 
 const LEAVE = "Leave this page? Your changes have not been saved.";
@@ -37,29 +39,29 @@ export function EditableSection({ title, editLabel, view, children }: { title: s
   }
 
   return (
-    <section aria-labelledby={id} className="of-card space-y-4 p-5 lg:p-6" data-editing={editing ? "true" : undefined}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id={id} className="text-[1.0625rem] font-bold">
+    <section aria-labelledby={id} className="min-w-0 rounded-xl border bg-card shadow-panel" data-editing={editing ? "true" : undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <h2 id={id} className="scroll-mt-20 text-[0.9375rem] font-semibold">
           {title}
         </h2>
         {editing ? (
-          <span className="of-pill" data-tone="wait">
-            Editing
-          </span>
+          <Badge tone="tape">Editing</Badge>
         ) : (
-          <button ref={editButton} type="button" onClick={() => setEditing(true)} className="of-btn of-btn-line of-btn-sm">
-            <Pencil aria-hidden="true" size={16} />
+          <Button ref={editButton} type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Pencil aria-hidden="true" />
             {editLabel}
-          </button>
+          </Button>
         )}
       </div>
-      {editing ? (
-        <div ref={body} onInput={() => setDirty(true)}>
-          <CancelEdit.Provider value={cancel}>{children}</CancelEdit.Provider>
-        </div>
-      ) : (
-        view
-      )}
+      <div className="space-y-4 border-t px-5 py-4">
+        {editing ? (
+          <div ref={body} onInput={() => setDirty(true)}>
+            <CancelEdit.Provider value={cancel}>{children}</CancelEdit.Provider>
+          </div>
+        ) : (
+          view
+        )}
+      </div>
     </section>
   );
 }
@@ -88,11 +90,4 @@ export function useLeaveGuard(active: boolean) {
       document.removeEventListener("click", click, true);
     };
   }, [active]);
-}
-
-/** Wraps a page-sized form that is always editable (for example a product's details): once something is typed, leaving asks first. */
-export function UnsavedChangesGuard({ children }: { children: React.ReactNode }) {
-  const [dirty, setDirty] = useState(false);
-  useLeaveGuard(dirty);
-  return <div onInput={() => setDirty(true)}>{children}</div>;
 }

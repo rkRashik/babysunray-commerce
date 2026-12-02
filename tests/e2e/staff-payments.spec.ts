@@ -92,8 +92,17 @@ test("the Owner invites Orders Staff, who join with their own password and see o
   const member = page.getByTestId("staff-member").filter({ hasText: email });
   await expect(member.getByTestId("staff-role")).toHaveText("Orders Staff");
   await expect(page.getByTestId("access-history")).toContainText("accepted the invitation as Orders Staff");
-  await member.locator("summary").click();
-  await member.getByRole("button", { name: "Disable access" }).click();
+  await member.getByRole("button", { name: /^Manage access/ }).click();
+  const manage = page.getByRole("dialog", { name: /^Manage E2E Orders Staff's access/ });
+  await manage.getByLabel("Role").selectOption("inventory");
+  await manage.getByRole("button", { name: "Change role" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Role changed" })).toBeVisible();
+  await expect(member.getByTestId("staff-role")).toHaveText("Inventory Staff");
+  await expect(page.getByTestId("access-history")).toContainText("from Orders Staff to Inventory Staff");
+  // The Owner's own row offers no access change at all.
+  await expect(page.getByTestId("staff-member").filter({ hasText: "(you)" }).getByRole("button", { name: /^Manage access/ })).toHaveCount(0);
+  await member.getByRole("button", { name: /^Manage access/ }).click();
+  await page.getByRole("dialog", { name: /^Manage E2E Orders Staff's access/ }).getByRole("button", { name: "Disable access" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Access disabled" })).toBeVisible();
   await staff.goto("/admin/orders");
   await expect(staff).toHaveURL(/\/admin\/login$/);

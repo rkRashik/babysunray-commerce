@@ -19,7 +19,7 @@ export function PrintPage({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`${adminSurface} min-h-screen print:bg-white`}>
+    <div className={`ad ${adminSurface} min-h-screen print:bg-white`}>
       <div className="no-print flex flex-wrap items-center gap-4 border-b border-gray-200 bg-white px-4 py-3 text-sm">
         <Link href={back.href} className="of-btn of-btn-line">
           {back.label}

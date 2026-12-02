@@ -22,6 +22,7 @@ import {
   PackagePlus,
   Rocket,
   Shirt,
+  SlidersHorizontal,
   Store,
   Truck,
   Upload,
@@ -45,7 +46,7 @@ import { currentPrincipal } from "../_lib/session";
 import { stagingDatabase } from "../_lib/staging";
 import { CommandMenu, MobileMenuButton, NavGroup, UserMenu } from "./shell-client";
 
-type Current = "inventory" | "neverstocked" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
+type Current = "settings" | "inventory" | "neverstocked" | "import" | "dashboard" | "products" | "preparation" | "reviews" | "categories" | "orders" | "delivery" | "payments" | "reports" | "counts" | "exports" | "media" | "preview" | "policies" | "launch" | "acceptance" | "onboarding" | "store" | "publication" | "staff" | "security";
 
 // Admin's navigation, grouped by the work it serves, the daily pages first. Every Admin screen is reachable from here.
 // Groups used now and then (`fold`) fold in the desktop sidebar unless the current page is in them, so the daily groups fit
@@ -98,6 +99,7 @@ const NAV: { group: string; fold?: true; items: NavItem[] }[] = [
     group: "Settings",
     fold: true,
     items: [
+      { key: "settings", href: "/admin/settings", label: "All settings", icon: SlidersHorizontal, permission: "settings:write" },
       { key: "store", href: "/admin/settings/store", label: "Store settings", icon: Store, permission: "settings:write" },
       { key: "delivery", href: "/admin/settings/delivery", label: "Delivery charges", icon: Truck, permission: "settings:write" },
       { key: "payments", href: "/admin/settings/payments", label: "Payment methods", icon: Wallet, permission: "settings:write" },
@@ -144,15 +146,12 @@ export async function AdminShell({
   current,
   actions,
   description,
-  wide = false,
   design = "legacy",
   header = true,
 }: {
   title: string;
   /** One line under the title: what the page is for, when that is not obvious from its name. */
   description?: React.ReactNode;
-  /** A wider page for data tables (Orders, Products, Reports); rebuilt pages are always full width. */
-  wide?: boolean;
   /** "bn" when the title is a Bangla product name. */
   titleLang?: string;
   children: React.ReactNode;
@@ -287,7 +286,7 @@ export async function AdminShell({
               <div
                 className={cn(
                   "mx-auto w-full px-4 pt-5 pb-[calc(var(--ad-bar-h)+env(safe-area-inset-bottom,0px)+2rem)] lg:px-8 lg:pt-7 lg:pb-14",
-                  legacy ? (wide ? "max-w-[78rem]" : "max-w-5xl") : "max-w-[100rem]",
+                  "max-w-[100rem]",
                 )}
               >
                 {legacy ? (
@@ -328,24 +327,18 @@ export async function AdminShell({
 /** A titled panel; the heading names the region for assistive technology. */
 export const sectionId = (title: string) => `section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
-/** A card with a heading; `action` sits beside the heading (for example the card's edit link). */
+/** A work surface with its heading (the Concept A panel): `action` sits beside the heading, for example the card's edit link. */
 export function Section({ title, children, action, className = "" }: { title: string; children: React.ReactNode; action?: React.ReactNode; className?: string }) {
   const id = sectionId(title);
   return (
-    <section aria-labelledby={id} className={`of-card space-y-4 p-5 lg:p-6 ${className}`}>
-      {action ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <h2 id={id} className="scroll-mt-6 text-[1.0625rem] font-bold">
-            {title}
-          </h2>
-          {action}
-        </div>
-      ) : (
-        <h2 id={id} className="scroll-mt-6 text-[1.0625rem] font-bold">
+    <section aria-labelledby={id} className={cn("min-w-0 rounded-xl border bg-card shadow-panel", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3">
+        <h2 id={id} className="scroll-mt-20 text-[0.9375rem] font-semibold">
           {title}
         </h2>
-      )}
-      {children}
+        {action}
+      </div>
+      <div className="space-y-4 border-t px-5 py-4">{children}</div>
     </section>
   );
 }

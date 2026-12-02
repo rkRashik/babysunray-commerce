@@ -148,10 +148,15 @@ test("exports: XLSX and CSV downloads with text phone numbers, Bangla and an aud
   expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   expect(bytes.toString("utf8")).toContain(sku);
 
-  // A filter that does not apply to the dataset is refused with a message, not ignored.
+  // A filter that does not apply to the dataset cannot be chosen, and says so beside the form.
   await page.getByRole("combobox", { name: /^Dataset/ }).selectOption("stock");
-  await page.getByLabel("Order source").selectOption("whatsapp");
-  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByLabel("Order source")).toBeDisabled();
+  await expect(page.getByRole("region", { name: "About this export" })).toContainText("Order filters");
+  // Sent anyway (a crafted request), it is refused with a message, not ignored.
+  const crafted = await page.request.post("/admin/exports/download", { form: { dataset: "stock", format: "csv", source: "whatsapp" }, headers: { origin: new URL(page.url()).origin }, maxRedirects: 0 });
+  expect(crafted.status()).toBe(303);
+  expect(crafted.headers().location).toContain("error=invalid");
+  await page.goto(`/admin/exports?error=invalid`);
   await expect(page.locator("main").getByRole("alert")).toContainText("could not be made");
 
   await page.reload();

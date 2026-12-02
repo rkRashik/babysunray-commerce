@@ -9,17 +9,19 @@ import { AdminShell, formatTime, noticeFor } from "../../_components/shell";
 import { requireAdmin } from "../../_lib/session";
 import { setDeliveryZoneAction } from "../../orders/actions";
 import { bdt } from "../../orders/_components/labels";
+import { SettingsFrame } from "../_components/settings-frame";
 
 export const metadata = { title: "Delivery charges · Admin" };
 
 // The two approved zones. No amount is built in: a zone takes orders only once you set a charge and mark it
 // active. A change applies to new orders; existing orders keep the charge they were placed with.
 export default async function DeliverySettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdmin("orders:read", "settings:write");
+  const principal = await requireAdmin("orders:read", "settings:write");
   const { done } = await searchParams;
   const zones = new Map((await listDeliveryZones(getDb())).map((z) => [z.code, z]));
   return (
     <AdminShell title="Delivery charges" current="delivery" notice={noticeFor(done)} description="What customers pay for delivery in each area. An area without an active charge cannot take orders.">
+      <SettingsFrame current="delivery" principal={principal}>
       <p className="text-sm text-gray-700">
         The delivery charge added to each new order, by zone. Changing it never changes orders already placed. A zone without an active charge cannot take orders.
       </p>
@@ -57,6 +59,7 @@ export default async function DeliverySettingsPage({ searchParams }: { searchPar
           );
         })}
       </div>
+    </SettingsFrame>
     </AdminShell>
   );
 }

@@ -7,6 +7,7 @@ import { EditableSection } from "../../_components/editable-section";
 import { AdminShell, formatTime, Section } from "../../_components/shell";
 import { requireAdmin } from "../../_lib/session";
 import { savePaymentMethodAction } from "./actions";
+import { SettingsFrame } from "../_components/settings-frame";
 
 export const metadata = { title: "Payment methods · Admin" };
 
@@ -65,6 +66,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
   const saved = await paymentMethodsForAdmin(getDb(), principal);
   return (
     <AdminShell title="Payment methods" current="payments" notice={done === "payment-saved" ? "Payment method saved. New orders use it from now on." : undefined}>
+      <SettingsFrame current="payments" principal={principal}>
       <p className="max-w-prose text-sm text-gray-700">
         Choose how customers may pay. Each advance payment is a transfer the customer makes themselves; nothing is connected to bKash, Nagad or a bank, so you check every payment in your own
         account before marking it verified on the order. Changes apply to new orders and to the payment details shown on open orders.
@@ -123,6 +125,7 @@ export default async function PaymentMethodsPage({ searchParams }: { searchParam
           );
         })}
       </div>
+    </SettingsFrame>
     </AdminShell>
   );
 }

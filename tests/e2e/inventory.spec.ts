@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { staffPage } from "./dashboard-seed";
-import { clearSignInLimits, expectNoAxeViolations, seedSku, signIn, smallTargets, testDatabase } from "./support";
+import { clearSignInLimits, expectNoAxeViolations, openPanel, seedSku, signIn, smallTargets, testDatabase } from "./support";
 
 // The inventory list and the everyday operations pages in a real browser (Gate 3): one state per size in words, never stocked
 // apart from sold out, receiving through the ledger receipt, phones without sideways scrolling, and each role's direct access to
@@ -72,14 +72,14 @@ test("inventory: never stocked is not sold out, receiving moves a size into stoc
   await expectNoAxeViolations(page);
 });
 
-test("each role opens only its own operations pages, by link and by address", async ({ browser }) => {
+test("each role opens only its own operations and workspace pages, by link and by address", async ({ browser }) => {
   const sku = await seedSku(1);
   // stock:read for every role; receiving only for those who may receive stock.
   const expectations = {
-    manager: { allowed: ["/admin/inventory", "/admin/orders", "/admin/stock-counts", "/admin/categories", "/admin/product-reviews"], refused: ["/admin/orders?queue=unsettled", "/admin/exports"], receive: true },
-    orders: { allowed: ["/admin/inventory", "/admin/orders", "/admin/product-reviews"], refused: ["/admin/stock-counts", "/admin/categories", "/admin/import", "/admin/orders?queue=refund_due"], receive: false },
-    catalogue: { allowed: ["/admin/inventory", "/admin/categories", "/admin/catalogue-preparation", "/admin/product-reviews", "/admin/import"], refused: ["/admin/orders", "/admin/stock-counts"], receive: false },
-    inventory: { allowed: ["/admin/inventory", "/admin/stock-counts", `/admin/skus/${sku}`], refused: ["/admin/orders", "/admin/categories", "/admin/import"], receive: true },
+    manager: { allowed: ["/admin/inventory", "/admin/orders", "/admin/stock-counts", "/admin/categories", "/admin/product-reviews", "/admin/reports", "/admin/reports?tab=inventory", "/admin/storefront-preview"], refused: ["/admin/orders?queue=unsettled", "/admin/reports?tab=cod", "/admin/settings", "/admin/settings/store", "/admin/staff", "/admin/exports", "/admin/launch-readiness"], receive: true },
+    orders: { allowed: ["/admin/inventory", "/admin/orders", "/admin/product-reviews"], refused: ["/admin/stock-counts", "/admin/categories", "/admin/import", "/admin/orders?queue=refund_due", "/admin/reports", "/admin/storefront-preview", "/admin/settings", "/admin/settings/store", "/admin/staff", "/admin/exports", "/admin/launch-readiness"], receive: false },
+    catalogue: { allowed: ["/admin/inventory", "/admin/categories", "/admin/catalogue-preparation", "/admin/product-reviews", "/admin/import"], refused: ["/admin/orders", "/admin/stock-counts", "/admin/reports", "/admin/settings", "/admin/settings/store", "/admin/staff", "/admin/exports", "/admin/launch-readiness"], receive: false },
+    inventory: { allowed: ["/admin/inventory", "/admin/stock-counts", `/admin/skus/${sku}`], refused: ["/admin/orders", "/admin/categories", "/admin/import", "/admin/reports", "/admin/storefront-preview", "/admin/media-health", "/admin/settings", "/admin/settings/store", "/admin/staff", "/admin/exports", "/admin/launch-readiness"], receive: true },
   } as const;
   for (const [role, e] of Object.entries(expectations) as [keyof typeof expectations, (typeof expectations)[keyof typeof expectations]][]) {
     const staff = await staffPage(browser, role);
@@ -92,4 +92,39 @@ test("each role opens only its own operations pages, by link and by address", as
     await expect(staff.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Inventory" }), role).toBeVisible();
     await staff.context().close();
   }
+});
+
+test("on a phone, a long stock count keeps Save in view without covering what is typed or the bottom bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const skus: string[] = [];
+  for (let i = 0; i < 14; i += 1) skus.push(await seedSku(1));
+  await page.goto("/admin/stock-counts");
+  const start = await openPanel(page, "Start count");
+  await start.getByLabel("Only the SKUs listed below").check();
+  await start.getByLabel("SKUs to count").fill(skus.join(","));
+  await start.getByRole("button", { name: "Start count" }).click();
+  await expect(page.getByRole("status").first()).toContainText("Stock count started");
+  const save = page.getByRole("button", { name: "Save counts" });
+  const bar = page.getByRole("navigation", { name: "Quick links" });
+  // Scrolled into the middle of the list, Save stays on screen, above the bottom bar.
+  await page.getByLabel(`Counted units of ${skus[6]}`).scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const barTop = (await bar.boundingBox())!.y;
+  expect((await save.boundingBox())!.y + (await save.boundingBox())!.height).toBeLessThanOrEqual(barTop);
+  // Moving through the counts with the keyboard, each field lands above Save, never under it.
+  await page.getByLabel(`Counted units of ${skus[0]}`).focus();
+  for (const sku of skus.slice(1)) {
+    // Each row's SKU link comes before its field in the page order.
+    const field = page.getByLabel(`Counted units of ${sku}`);
+    for (let i = 0; i < 4 && !(await field.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
+    await expect(field).toBeFocused();
+    const box = (await field.boundingBox())!;
+    expect(box.y + box.height, sku).toBeLessThanOrEqual((await save.boundingBox())!.y);
+    await page.keyboard.type("1");
+  }
+  // Saving keeps the draft; nothing in stock changes until a count is applied.
+  await save.click();
+  await expect(page.getByRole("status").first()).toContainText("Counted quantities saved");
+  await expect(page.getByTestId("count-status")).toContainText("In progress");
 });

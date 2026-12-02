@@ -6,6 +6,7 @@ import { ActionForm, Checkbox } from "../../_components/action-form";
 import { AdminShell, Section, formatTime, noticeFor } from "../../_components/shell";
 import { requireAdmin } from "../../_lib/session";
 import { approvePublicationRuleAction } from "../actions";
+import { SettingsFrame } from "../_components/settings-frame";
 
 export const metadata = { title: "Publication requirements · Admin" };
 
@@ -19,6 +20,7 @@ export default async function PublicationSettingsPage({ searchParams }: { search
   const chosen = Array.isArray(settings?.publicationRuleItems) ? (settings.publicationRuleItems as string[]) : READINESS_ITEMS.map((i) => i.id);
   return (
     <AdminShell title="Publication requirements" current="publication" notice={noticeFor(done)} description="What every product must have before customers can see it.">
+      <SettingsFrame current="publication" principal={principal}>
       <p className="text-sm text-gray-700" data-testid="rule-state">
         {settings?.publicationRuleApprovedAt
           ? `Approved on ${formatTime(settings.publicationRuleApprovedAt)}. Products must meet the ticked items and have a current review to be published.`
@@ -42,6 +44,7 @@ export default async function PublicationSettingsPage({ searchParams }: { search
           <Checkbox name="approve" label="I am the Owner and I approve these publication requirements for this store." />
         </ActionForm>
       </Section>
+    </SettingsFrame>
     </AdminShell>
   );
 }

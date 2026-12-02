@@ -312,7 +312,6 @@ export default async function ProductsPage({
       title="Products"
       description="Your catalogue: drafts, published and archived products, with their stock and what they still need."
       current="products"
-      wide
       actions={
         <>
           <Link href="/admin/import" className="of-btn of-btn-line">

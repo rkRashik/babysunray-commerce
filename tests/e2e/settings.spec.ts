@@ -232,3 +232,17 @@ test("social links are optional, validated, saved with the store and shown in th
   await page.goto("/admin/storefront-preview/en");
   await expect(page.locator("[data-channel=facebook], [data-channel=instagram]")).toHaveCount(0);
 });
+
+test("the settings overview lists every setting with its state, and each settings page shares one side list", async ({ page }) => {
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  for (const key of ["store", "delivery", "payments", "publication", "staff", "security", "media"]) await expect(page.getByTestId(`setting-${key}`)).toBeVisible();
+  await expect(page.getByTestId("setting-payments")).toContainText("Cash on delivery");
+  await page.getByTestId("setting-delivery").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery charges" })).toBeVisible();
+  const list = page.getByRole("navigation", { name: "Settings" });
+  await expect(list.getByRole("link", { name: "Delivery charges" })).toHaveAttribute("aria-current", "page");
+  await list.getByRole("link", { name: "All settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/settings$/);
+  await expectNoAxeViolations(page);
+});
