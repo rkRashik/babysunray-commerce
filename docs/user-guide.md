@@ -253,7 +253,7 @@ On a computer, tick several draft products. You can then:
 
 ## 6. Stock
 
-**Inventory** (menu: Daily work) lists every size of every product, product by product, with **On hand**, **Reserved** and **Available** and its state in words: *In stock*, *Low* (you choose what low means: 3, 5 or 10 or fewer), *None available* (stocked before, nothing free now; *All reserved* when every piece is held for orders), *Never stocked* (no stock record at all: not the same as sold out, and not a task by itself) and *Size deactivated* or *Product archived* (not for sale). Returned pieces waiting for inspection are counted apart: they are not on hand until they pass. Search by product name or SKU; the buttons above the list show one state at a time. **Receive** opens the same receiving panel as on the product's page.
+**Inventory** (menu: Daily work) lists every size of every product, product by product, with **On hand**, **Reserved** and **Available** and its state in words: *In stock*, *Low* (you choose what low means: 3, 5 or 10 or fewer), *None available* (stocked before, nothing free now; *All reserved* when every piece is held for orders), *Never stocked* (no stock record at all: not the same as sold out, and not a task by itself) and *Size deactivated* or *Product archived* (not for sale). Returned pieces waiting for inspection are counted apart: they are not on hand until they pass. Search by product name or SKU; the buttons above the list show one state at a time. **Receive** opens the same receiving panel as on the product's page. The list shows at most 2,000 sizes at once; if more match, a line under it says how many it shows of how many, and the totals and the counts on the buttons still cover every size. Search or choose a state to find the others.
 
 Every variant has its own stock page (click its code, the SKU).
 
@@ -357,7 +357,7 @@ The reconciliation keeps apart what is expected (not money yet), what the courie
 
 On the **Orders & performance** tab, the bar shows orders by status; **Show the detail tables** opens the counts by source and by each status.
 
-On a phone the tabs are called **Orders**, **COD** and **Inventory**, and each order with COD still open is a small card with all seven amounts (total, paid in advance, to collect, collected, held by the courier, settled, kept by the courier).
+On a phone the tabs are called **Orders**, **COD** and **Inventory**. Each order with COD still open is a small card showing what is still open (**To collect** and **Held by courier**); **Every amount** on the card shows the rest (total, paid in advance, collected, settled, kept by the courier). The first 20 orders are shown; **Show the other … orders** lists the rest. The totals above always cover every order.
 
 **To collect** is the order's total less what the courier collected and less the advance payments you verified. A fully prepaid order has nothing to collect and is not on the list; if you undo a verification after it was sent, that amount appears there.
 
@@ -429,7 +429,7 @@ Photo backups are made on your own computer and locked with your passphrase; Adm
 The pages under **Launch and setup** help you get ready:
 
 - **Storefront preview** opens the shop as customers will see it, drafts included, in English or Bangla, with links to the home page, the product list and the bag. It says plainly what is real (your products, prices, stock and delivery charges) and what is only a simulation (checkout records no order, takes no money and changes no stock). To check a phone, open it on your phone.
-- **Launch readiness** starts with a row of counts: launch blockers (what keeps public checkout closed), incomplete work, decisions waiting for you, checks not yet proven on the live site, and checks that are ready. Press a count to see only those checks. Each check says what it rests on and what comes next. Nothing on the page can open the shop.
+- **Launch readiness** starts with a row of counts: launch blockers (what keeps public checkout closed), decisions waiting for you, incomplete work, checks not yet proven on the live site, and checks that are ready. Press a count to see only those checks. Then come the blockers and **Waiting for your decision**, each decision linking to its check. A section with work or a decision in it is open; a section with nothing to do or decide is folded, and pressing its name shows its checks. Each check says what it rests on and what comes next. Nothing on the page can open the shop.
 - **Shop acceptance** shows what matters for a test run on the test database; settings for the person who sets up the website are under *Technical details*.
 
 ---
@@ -456,7 +456,8 @@ The pages under **Launch and setup** help you get ready:
 | A search says "expired" | Searches are forgotten after 15 minutes for privacy. Just search again |
 | Orders can't be taken for an area | Set its charge in **Delivery charges** |
 | Forgot password | Owner: use a recovery code at **/admin/recover**. Staff: the Owner sends a set-password link from **Staff & access** |
-| A staff member sees "This page could not be shown" | Their role does not include that page. Change their role if they need it |
+| A staff member sees "This page is not part of your role" | Their role does not include that page. Change their role if they need it |
+| Anyone sees "Something went wrong showing this page" | An unexpected problem, not a permission. Press **Try again**; if it keeps happening, give the reference it shows to whoever looks after your website |
 | A customer says they paid | Open **Payments to verify**, check your account, then verify or reject |
 | "This transaction reference is already verified" | That transfer already counts on an order. Check the statement: one transfer counts once |
 | The page looks out of date | Press **Refresh** (Dashboard, Reports) or reload the page |
@@ -467,7 +468,7 @@ The pages under **Launch and setup** help you get ready:
 
 You can give other people their own Admin accounts. Each person signs in with **their own email and password**; you never share yours, and you never see theirs.
 
-**Choose a role.** A role decides what someone can see and change. The page **Settings → Staff & access** explains each one under *What each role can do*:
+**Choose a role.** A role decides what someone can see and change. The page **Settings → Staff & access** explains each one under *What each role can do* (on a phone, press **What it can and cannot do** under a role for its full lists):
 
 | Role | Can | Cannot |
 |---|---|---|
@@ -477,7 +478,7 @@ You can give other people their own Admin accounts. Each person signs in with **
 | **Catalogue Staff** | Create and edit draft products, photos, categories, size charts and variants; check readiness | Review or publish products; see orders; stock changes; settings |
 | **Inventory Staff** | Look up products and stock, receive stock, start stock counts and enter what they counted | Apply a count or adjust stock (a Manager or you do that); orders; settings |
 
-The menu only shows each person the pages they may use. If they type the address of another page, they see *This page could not be shown*: the check happens on the server, not just in the menu.
+The menu only shows each person the pages they may use. If they type the address of another page, they see *This page is not part of your role*, which names their role and offers their dashboard; nothing from that page is shown. The check happens on the server, not just in the menu.
 
 **Invite someone**
 

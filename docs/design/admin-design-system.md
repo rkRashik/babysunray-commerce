@@ -77,6 +77,8 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one me
 - Settings: an overview with each setting's state, and a side list of settings on every settings page. A stable setting is text until its Edit button (`EditableSection`); Save and Cancel; leaving with typed changes asks.
 - Staff: people as rows with one Manage access dialog each (role, sign-out, set-password link, disable with a question); inviting beside the list; the five roles as a compact grid.
 - Launch readiness and photo storage: counts first, then the details; a state the system cannot know (a backup's date or validity) is said, never guessed.
+- A page the role may not open is a permission, never a failure: *This page is not part of your role*, the role named, its own menu and its dashboard (403). An unexpected failure says *Something went wrong*, offers Try again and shows only a reference.
+- Long lists on a phone lead with what needs acting on and fold the rest behind a button that says how many (the COD list, a role's can and cannot lists, a settings list naming the current page); a folded section is never left out, and a list cut short says how many it shows of how many.
 - Review and publish: reviewing and publishing are two steps, each with its own state and control; what is still needed is listed once, each with Fix; the rest of the checklist is folded.
 
 ## Rebuild status
