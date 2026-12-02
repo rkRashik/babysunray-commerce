@@ -1,8 +1,7 @@
-import { LockKeyhole } from "lucide-react";
+import { ChevronDown, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { getDb } from "@/db/client";
-import { cn } from "@/lib/utils";
 import { type CheckStatus, launchReadiness } from "@/modules/launch/readiness";
 import { AdminShell } from "../_components/shell";
 import { Panel } from "../_components/work-panel";
@@ -12,7 +11,8 @@ export const metadata = { title: "Launch readiness · Admin" };
 
 // What still blocks a public shop, from live data where the system can check it (src/modules/launch/readiness.ts). No score
 // or percentage: the strip counts checks by what they are (a blocker, work still to do, a founder decision, not verified, done),
-// and each row says what it rests on and what happens next. Nothing on this page can open the shop.
+// and each row says what it rests on and what happens next. Blockers and the founder's decisions come first; a section with
+// nothing to do or decide starts folded, one press from every check. Nothing on this page can open the shop.
 
 const STATUS: Record<CheckStatus, { label: string; plural: string; tone: "success" | "warning" | "info" | "neutral" | "outline"; meaning: string }> = {
   incomplete: { label: "Incomplete", plural: "Incomplete", tone: "warning", meaning: "Work or configuration still missing" },
@@ -21,7 +21,9 @@ const STATUS: Record<CheckStatus, { label: string; plural: string; tone: "succes
   ready: { label: "Ready", plural: "Ready", tone: "success", meaning: "Completed checks" },
   not_applicable: { label: "Not applicable", plural: "Not applicable", tone: "outline", meaning: "Does not apply here" },
 };
-const ORDER: CheckStatus[] = ["incomplete", "founder_approval", "not_verified", "ready", "not_applicable"];
+const ORDER: CheckStatus[] = ["founder_approval", "incomplete", "not_verified", "ready", "not_applicable"];
+// A section with one of these stays open: it asks for work or a decision.
+const OPEN: CheckStatus[] = ["incomplete", "founder_approval"];
 const isStatus = (v: unknown): v is CheckStatus => typeof v === "string" && Object.hasOwn(STATUS, v);
 
 export default async function LaunchReadinessPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -31,6 +33,7 @@ export default async function LaunchReadinessPage({ searchParams }: { searchPara
   const only = isStatus(show) ? show : null;
   const all = readiness.sections.flatMap((s) => s.checks);
   const count = (status: CheckStatus) => all.filter((c) => c.status === status).length;
+  const decisions = readiness.sections.flatMap((s) => s.checks.filter((c) => c.status === "founder_approval").map((c) => ({ ...c, section: s.title })));
 
   return (
     <AdminShell title="Launch readiness" current="launch" design="new" description="What still stands between this shop and opening it to the public.">
@@ -97,34 +100,54 @@ export default async function LaunchReadinessPage({ searchParams }: { searchPara
         </Panel>
       )}
 
+      {only || decisions.length === 0 ? null : (
+        <Panel id="decisions" title="Waiting for your decision">
+          <ul className="divide-y border-t text-sm" data-testid="founder-decisions">
+            {decisions.map((d) => (
+              <li key={d.id} className="px-5 py-3">
+                <p className="font-medium">
+                  <a href={`#check-${d.id}`} className="text-foreground underline decoration-tape underline-offset-4 hover:decoration-foreground">
+                    {d.label}
+                  </a>
+                  <span className="font-normal text-muted-foreground"> · {d.section}</span>
+                </p>
+                {d.next ? <p className="mt-1 text-muted-foreground">Next: {d.next}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
         {readiness.sections.map((section) => {
           const checks = only ? section.checks.filter((c) => c.status === only) : section.checks;
           if (only && checks.length === 0) return null;
           return (
-            <Panel
+            <details
               key={section.id}
               id={`section-${section.id}`}
-              title={section.title}
-              aside={
-                // A count of checks by status, not a score: each row below still says what it rests on.
-                <ul className="flex flex-wrap gap-1.5" aria-label={`${section.title}: checks by status`}>
+              open={Boolean(only) || section.checks.some((c) => OPEN.includes(c.status))}
+              className="group min-w-0 scroll-mt-20 rounded-xl border bg-card"
+              data-testid={`section-${section.id}`}
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 [&::-webkit-details-marker]:hidden">
+                <h2 className="text-[0.9375rem] font-semibold">{section.title}</h2>
+                {/* A count of checks by status, not a score: each row still says what it rests on. */}
+                <span className="flex flex-1 flex-wrap gap-1.5">
                   {ORDER.map((status) => {
                     const n = section.checks.filter((c) => c.status === status).length;
                     return n ? (
-                      <li key={status}>
-                        <Badge tone={STATUS[status].tone}>
-                          {n} {STATUS[status].label.toLowerCase()}
-                        </Badge>
-                      </li>
+                      <Badge key={status} tone={STATUS[status].tone}>
+                        {n} {STATUS[status].label.toLowerCase()}
+                      </Badge>
                     ) : null;
                   })}
-                </ul>
-              }
-            >
+                </span>
+                <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+              </summary>
               <ul className="divide-y border-t">
                 {checks.map((check) => (
-                  <li key={check.id} className="px-5 py-3" data-testid={`check-${check.id}`}>
+                  <li key={check.id} id={`check-${check.id}`} className="scroll-mt-20 px-5 py-3" data-testid={`check-${check.id}`}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <p className="font-medium">
                         {check.href ? (
@@ -138,11 +161,11 @@ export default async function LaunchReadinessPage({ searchParams }: { searchPara
                       <Badge tone={STATUS[check.status].tone}>{STATUS[check.status].label}</Badge>
                     </div>
                     <p className="mt-1 text-sm">{check.evidence}</p>
-                    {check.next ? <p className={cn("mt-1 text-sm text-muted-foreground")}>Next: {check.next}</p> : null}
+                    {check.next ? <p className="mt-1 text-sm text-muted-foreground">Next: {check.next}</p> : null}
                   </li>
                 ))}
               </ul>
-            </Panel>
+            </details>
           );
         })}
       </div>

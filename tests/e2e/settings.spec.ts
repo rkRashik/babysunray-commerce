@@ -245,4 +245,22 @@ test("the settings overview lists every setting with its state, and each setting
   await list.getByRole("link", { name: "All settings" }).click();
   await expect(page).toHaveURL(/\/admin\/settings$/);
   await expectNoAxeViolations(page);
+  // On a phone the list is one button naming the setting shown; it unfolds every setting, none hidden off screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/settings/security");
+  const menu = page.getByTestId("settings-menu");
+  await expect(menu.locator("summary")).toContainText("Settings: Account security");
+  await menu.locator("summary").click();
+  for (const name of ["All settings", "Store details", "Delivery charges", "Payment methods", "Publication requirements", "Staff & access", "Account security", "Photo storage"]) await expect(list.getByRole("link", { name })).toBeInViewport({ ratio: 1 });
+  await list.getByRole("link", { name: "Payment methods" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Payment methods" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // Staff & access: each role's name and line first, its full lists one press away.
+  await page.goto("/admin/staff");
+  const roles = page.getByRole("list", { name: "Roles" });
+  await expect(roles.getByText("Handles customer orders.")).toBeVisible();
+  await expect(roles.getByRole("list", { name: "Orders Staff can", exact: true })).toBeHidden();
+  await roles.getByRole("listitem").filter({ hasText: "Handles customer orders." }).getByText("What it can and cannot do").click();
+  await expect(roles.getByRole("list", { name: "Orders Staff can", exact: true })).toBeVisible();
+  await expectNoAxeViolations(page);
 });

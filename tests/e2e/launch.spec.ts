@@ -82,6 +82,17 @@ test("policy drafts: unsaved state, plain-text markup, a stale tab, review only 
   await expect(page.getByTestId("check-policy_delivery")).toContainText("Requires founder approval");
   await expect(page.getByTestId("check-checkout_disabled")).toContainText("Ready");
   await expect(page.getByTestId("check-integrity")).toContainText("Ready");
+  // The founder's decisions are listed together after the blockers, each linking to its check.
+  await expect(page.getByTestId("founder-decisions").getByRole("link", { name: (await page.getByTestId("check-policy_delivery").locator("p").first().textContent())! })).toHaveAttribute("href", "#check-policy_delivery");
+  // A section asking for work or a decision is open; one with nothing to do or decide starts folded, its checks one press away.
+  for (const section of await page.locator("details[data-testid^=section-]").all()) {
+    const asks = (await section.locator("summary").textContent())!.match(/incomplete|requires founder approval/) !== null;
+    expect(await section.evaluate((d) => (d as HTMLDetailsElement).open), (await section.getAttribute("data-testid"))!).toBe(asks);
+    if (!asks) {
+      await section.locator("summary").click();
+      await expect(section.locator("li").first()).toBeVisible();
+    }
+  }
   await expectNoAxeViolations(page);
 });
 

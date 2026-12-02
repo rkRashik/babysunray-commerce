@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { type Permission, roleHasPermission } from "@/modules/auth/permissions";
 import type { Principal } from "@/modules/auth/principal";
@@ -15,15 +16,41 @@ export const SETTINGS_PAGES: { key: string; href: string; label: string; purpose
 ];
 
 /**
- * The settings pages' frame: the list of settings beside the page from a laptop up (above it on a phone, as one row), so a
- * setting is one press from any other. Only the pages this role may open are listed; each page checks again itself.
+ * The settings pages' frame: the list of settings beside the page from a laptop up, one row of them on a tablet, and on a phone a
+ * button naming the setting shown that unfolds the list (a row would hide most of it off screen). A setting is one press from
+ * any other. Only the pages this role may open are listed; each page checks again itself.
  */
 export function SettingsFrame({ current, principal, children }: { current: string; principal: Principal; children: React.ReactNode }) {
   const pages = SETTINGS_PAGES.filter((p) => p.permission === null || roleHasPermission(principal.role, p.permission));
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav aria-label="Settings" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 lg:sticky lg:top-20">
-        <ul className="flex gap-2 lg:flex-col lg:gap-0.5">
+      <nav aria-label="Settings" className="sm:overflow-x-auto lg:sticky lg:top-20">
+        <details className="group rounded-xl border bg-card sm:hidden" data-testid="settings-menu">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="text-muted-foreground">Settings: </span>
+              <span className="font-semibold">{pages.find((p) => p.key === current)?.label ?? "All settings"}</span>
+            </span>
+            <span className="flex items-center gap-1 text-muted-foreground">
+              {pages.length} pages
+              <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open:rotate-180" />
+            </span>
+          </summary>
+          <ul className="divide-y border-t">
+            {pages.map((p) => (
+              <li key={p.key}>
+                <Link
+                  href={p.href}
+                  aria-current={p.key === current ? "page" : undefined}
+                  className="flex min-h-12 items-center px-4 text-sm text-foreground no-underline hover:bg-accent aria-[current=page]:bg-secondary aria-[current=page]:font-semibold"
+                >
+                  {p.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <ul className="hidden gap-2 sm:flex lg:flex-col lg:gap-0.5">
           {pages.map((p) => (
             <li key={p.key} className="shrink-0">
               <Link

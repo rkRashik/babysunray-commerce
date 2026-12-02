@@ -226,33 +226,53 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
       </div>
 
       <Panel id="roles" title="What each role can do">
-        <div className="grid gap-px overflow-hidden border-t bg-border sm:grid-cols-2 xl:grid-cols-5" data-testid="role-guide">
-          {ROLES.map((role) => {
-            const info = ROLE_INFO[role];
-            return (
-              <div key={role} className="space-y-2 bg-card px-5 py-4 text-sm">
-                <p className="font-semibold">{info.label}</p>
-                <p className="text-muted-foreground">{info.summary}</p>
-                <ul className="list-disc space-y-0.5 ps-4" aria-label={`${info.label} can`}>
-                  {info.can.map((c) => (
-                    <li key={c}>{c}</li>
-                  ))}
-                </ul>
-                {info.cannot.length ? (
-                  <>
-                    <p className="pt-1 text-xs font-semibold text-muted-foreground">Cannot</p>
-                    <ul className="list-disc space-y-0.5 ps-4 text-muted-foreground" aria-label={`${info.label} cannot`}>
-                      {info.cannot.map((c) => (
-                        <li key={c}>{c}</li>
-                      ))}
-                    </ul>
-                  </>
-                ) : null}
-              </div>
-            );
-          })}
+        {/* Each role's name and line first; on a phone its full lists fold behind one press each (they are long), and from a
+            tablet up they are shown in the grid. */}
+        <ul className="divide-y border-t sm:hidden" aria-label="Roles">
+          {ROLES.map((role) => (
+            <li key={role} className="px-5 py-3 text-sm">
+              <p className="font-semibold">{ROLE_INFO[role].label}</p>
+              <p className="text-muted-foreground">{ROLE_INFO[role].summary}</p>
+              <details>
+                <summary className="inline-flex min-h-11 cursor-pointer items-center text-ring">What it can and cannot do</summary>
+                <RoleLists role={role} />
+              </details>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden gap-px overflow-hidden border-t bg-border sm:grid sm:grid-cols-2 xl:grid-cols-5" data-testid="role-guide">
+          {ROLES.map((role) => (
+            <div key={role} className="space-y-2 bg-card px-5 py-4 text-sm">
+              <p className="font-semibold">{ROLE_INFO[role].label}</p>
+              <p className="text-muted-foreground">{ROLE_INFO[role].summary}</p>
+              <RoleLists role={role} />
+            </div>
+          ))}
         </div>
       </Panel>
     </AdminShell>
+  );
+}
+
+function RoleLists({ role }: { role: (typeof ROLES)[number] }) {
+  const info = ROLE_INFO[role];
+  return (
+    <div className="space-y-2">
+      <ul className="list-disc space-y-0.5 ps-4" aria-label={`${info.label} can`}>
+        {info.can.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      {info.cannot.length ? (
+        <>
+          <p className="pt-1 text-xs font-semibold text-muted-foreground">Cannot</p>
+          <ul className="list-disc space-y-0.5 ps-4 text-muted-foreground" aria-label={`${info.label} cannot`}>
+            {info.cannot.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </div>
   );
 }

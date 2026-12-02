@@ -117,7 +117,15 @@ test("the COD list: every row adds up, the rows are the totals, and a fully prep
   // One verification undone after delivery: the row says what was still paid in advance and collects only the rest.
   expect(read.filter((r) => r.amounts[1] > 0).map((r) => r.amounts[5])).toContain(45_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByTestId("cod-cards").getByText("Paid in advance").first()).toBeVisible();
+  // On a phone each card leads with what is still open; every other amount is one press away.
+  const card = page.getByTestId("cod-cards").first().getByRole("listitem").first();
+  await expect(card.getByText("To collect")).toBeVisible();
+  await expect(card.getByText("Held by courier")).toBeVisible();
+  await expect(card.getByText("Paid in advance")).toBeHidden();
+  await card.getByText("Every amount").click();
+  await expect(card.getByText("Paid in advance")).toBeVisible();
+  // Every open order has a card (the first ones shown, the rest behind a button that says how many).
+  expect(await page.getByTestId("cod-cards").getByRole("listitem").count()).toBe(read.length);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectNoAxeViolations(page);
   // The stock tab adds the stock now: available apart from on hand.

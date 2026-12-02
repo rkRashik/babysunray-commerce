@@ -288,41 +288,76 @@ export function PeriodReportView({ r, f }: { r: PeriodReport; f: PeriodFinance }
 /** A closed order keeps what is still open on it, and says so. */
 const where = (r: CodRow) => `${label(r.fulfilmentStatus)}${r.returnedInFull ? ", every item returned (unresolved)" : ""}${r.orderStatus === "closed" ? ", closed" : ""}`;
 
+// Orders shown at once on a phone before the rest fold away.
+const PHONE_FIRST = 20;
+
+function CodCards({ rows, order }: { rows: CodRow[]; order: (r: CodRow) => React.ReactNode }) {
+  return (
+    <ul className="divide-y overflow-hidden rounded-xl border" aria-label="Orders with COD still open" data-testid="cod-cards">
+      {rows.map((r) => (
+        <li key={r.id} className="px-4 py-2.5">
+          <div className="flex items-center justify-between gap-3">
+            {order(r)}
+            <span className="text-right text-sm text-muted-foreground">{where(r)}</span>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 text-sm tabular-nums">
+            {(
+              [
+                ["To collect", r.awaitingCollectionPaisa],
+                ["Held by courier", r.heldByCourierPaisa],
+              ] as const
+            ).map(([term, paisa]) => (
+              <div key={term} className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">{term}</dt>
+                <dd className="font-semibold">{bdt(paisa)}</dd>
+              </div>
+            ))}
+          </dl>
+          <details className="text-sm">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center text-ring">Every amount</summary>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 pb-1 tabular-nums">
+              {(
+                [
+                  ["Total", r.totalPaisa],
+                  ["Paid in advance", r.advancePaisa],
+                  ["Collected", r.collectedPaisa],
+                  ["Settled", r.settledPaisa],
+                  ["Kept by courier", r.deductedPaisa],
+                ] as const
+              ).map(([term, paisa]) => (
+                <div key={term} className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">{term}</dt>
+                  <dd className="font-medium">{bdt(paisa)}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function CodTable({ rows, links = true }: { rows: CodRow[]; links?: boolean }) {
   const order = (r: CodRow) => (links ? <Link href={`/admin/orders/${r.id}`} className="inline-flex min-h-11 items-center font-semibold text-foreground underline-offset-4 hover:underline">{formatOrderNumber(r.number)}</Link> : formatOrderNumber(r.number));
   return (
     <>
-      {/* On a phone one card per order, with every amount the table has; the table from tablet width and in print. */}
+      {/* On a phone one card per order: what is still open first, every other amount the table has one press away; past the first
+          PHONE_FIRST orders the rest fold behind a button that says how many. The table from tablet width and in print. */}
       <div className="space-y-2 sm:hidden print:hidden">
         <p className="text-sm font-semibold">Orders with COD still open (oldest first)</p>
-        <ul className="divide-y overflow-hidden rounded-xl border" aria-label="Orders with COD still open" data-testid="cod-cards">
-          {rows.map((r) => (
-            <li key={r.id} className="px-4 py-2.5">
-              <div className="flex items-center justify-between gap-3">
-                {order(r)}
-                <span className="text-sm text-muted-foreground">{where(r)}</span>
-              </div>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 pb-1 text-sm tabular-nums">
-                {(
-                  [
-                    ["Total", r.totalPaisa],
-                    ["Paid in advance", r.advancePaisa],
-                    ["To collect", r.awaitingCollectionPaisa],
-                    ["Collected", r.collectedPaisa],
-                    ["Held by courier", r.heldByCourierPaisa],
-                    ["Settled", r.settledPaisa],
-                    ["Kept by courier", r.deductedPaisa],
-                  ] as const
-                ).map(([term, paisa]) => (
-                  <div key={term} className="flex justify-between gap-2">
-                    <dt className="text-muted-foreground">{term}</dt>
-                    <dd className="font-medium">{bdt(paisa)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </li>
-          ))}
-        </ul>
+        <CodCards rows={rows.slice(0, PHONE_FIRST)} order={order} />
+        {rows.length > PHONE_FIRST ? (
+          <details className="group" data-testid="cod-cards-more">
+            <summary className="flex min-h-11 cursor-pointer items-center rounded-lg border bg-card px-4 text-sm font-medium">
+              <span className="group-open:hidden">Show the other {rows.length - PHONE_FIRST} orders</span>
+              <span className="hidden group-open:inline">Hide the other {rows.length - PHONE_FIRST} orders</span>
+            </summary>
+            <div className="pt-2">
+              <CodCards rows={rows.slice(PHONE_FIRST)} order={order} />
+            </div>
+          </details>
+        ) : null}
       </div>
       <div className="hidden sm:block print:block">
     <div role="region" aria-label="Orders with COD still open, table" tabIndex={0} className="overflow-x-auto">
