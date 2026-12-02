@@ -1,6 +1,6 @@
 # BabySunRay Admin design system
 
-Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23. Gate 1 (shell and product workspace) is accepted; Gate 2 (dashboard) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`) was rejected and is replaced here.
+Status: Draft — Founder Review. Concept A ("Shop counter", refined) chosen by the founder on 2026-11-23. Gate 1 (shell and product workspace) and Gate 2 (dashboard) are accepted; Gate 3 (orders, stock and catalogue operations) awaits the founder's review. The earlier Phase 1 design (commit `6092c5f`) was rejected and is replaced here.
 
 Purpose: how the private Admin looks and behaves after the rebuild, and how pages not yet rebuilt fit in. The storefront and the guest tracking page keep First Light (`docs/design/storefront-design-system.md`); nothing here changes them.
 
@@ -66,6 +66,13 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one me
 - Never stocked (`/admin/never-stocked`): for those who may receive stock, every active size without any stock movement. The data holds no receipt of zero and no record of stock being expected, so a size kept at 0 on purpose and one waiting for its first delivery look the same; neither is called a pending task.
 - Photos (`photo-gallery.tsx`): a grid in customer order; each tile has its order buttons and Edit. Describing, making main, replacing and removing happen in one photo's panel, which asks before closing over something typed. One upload at a time. A moved tile keeps the focus.
 - Size chart (`size-chart-editor.tsx`): only the measurements in use have a column (an empty chart starts with those its category already uses); on a phone, one card per size. A measurement with values is never hidden, and removing it asks and says how many values go; Discard brings them back until Save.
+- Form dialogs (`src/app/admin/_components/form-dialog.tsx`): a less frequent task (record a payment, adjust stock, start a count, add or edit a category, record a return) is one button that opens its form over the page; the page itself reads as facts. Closing with something typed asks first (*Close without saving what you typed?*); a save re-renders the page and the dialog closes (keyed by the record's version); an error keeps it open with what was typed. The form's Cancel is in the dialog.
+- Confirmations: an action that is hard to undo or moves money or stock asks in the page (AlertDialog), with the consequence in one sentence. A question can repeat what was typed (`{field}` in `confirm`), so a refund or a return shipping cost is checked before it is saved; a role that will not see the amount afterwards is told so.
+- Orders (`src/app/admin/orders`): the queues grouped by the work (Overview, Order work, Money) are a column beside the list from 1400 px, wrap above it on a laptop and are one swipeable row on a phone; a money queue is listed only for a role that may open it. Filters: search, status and the Dhaka days an order was placed. A row's states sit side by side, each its own word (`state-badges.tsx`); a state the next one implies is left out. What cannot wait is a red line of words under the number. The next step is the row's one button; a phone shows a card per order with that button at full width.
+- Order page: the next step first (progress strip, the four states, one sentence of what to do, its buttons, a customer's cancellation request, cancelling apart and asking first), the customer and tracking link beside it, then items, money, payment records, returns, inspection and history. Before dispatch, money is one sentence; figures appear from dispatch, only those not zero beneath them. A cancelled order or a parcel that came back says *Not owed* instead of an amount due.
+- Inventory (`/admin/inventory`): every size grouped by product, with on hand, reserved, available and one state in words (in stock, low, none available or all reserved, never stocked, not for sale); returned pieces awaiting inspection are counted apart from on hand. Filters are views of the same rows with their counts; the low line (3, 5 or 10) is a view. Receiving uses the product page's receipt panel. A size's own page puts receiving beside its history and the correction in a dialog.
+- Stock counts: counts in progress at the top with Resume; a count's lines show the system's figures and the difference as it is typed (a preview; the saved difference is the server's); review, apply and discard beside the lines.
+- Categories: rows of facts; Add and Edit in dialogs; a missing name is said in words.
 - Review and publish: reviewing and publishing are two steps, each with its own state and control; what is still needed is listed once, each with Fix; the rest of the checklist is folded.
 
 ## Rebuild status
@@ -73,7 +80,8 @@ Charts: Recharts (`src/app/admin/dashboard/_components/trend-chart.tsx`), one me
 | Area | State |
 | --- | --- |
 | Shell and navigation, new product, every section of the product workspace, never stocked | Rebuilt to Concept A (Gate 1) |
-| Dashboard, every role | Rebuilt to Concept A (Gate 2), awaits the founder's review |
+| Dashboard, every role | Rebuilt to Concept A (Gate 2) |
+| Orders list and order page, quick view, inventory, stock detail, stock counts, categories, catalogue checklist, product reviews, import | Rebuilt to Concept A (Gate 3), awaits the founder's review |
 | Product list, every other Admin page | First Light components in the new palette, inside the new shell |
 
 The `.ad .of` rules in `globals.css` that redraw First Light components are removed page by page as pages move to `src/components/ui`. Leaving settings pages with unsaved changes still uses the browser's dialog (`useLeaveGuard`).

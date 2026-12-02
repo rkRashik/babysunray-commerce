@@ -49,7 +49,7 @@ On a **phone**, the most used pages are at the bottom of the screen: **Dashboard
 
 | Menu group | What's inside |
 |---|---|
-| **Daily work** | Dashboard, Orders, Products, Stock counts |
+| **Daily work** | Dashboard, Orders, Products, Inventory, Never stocked, Stock counts |
 | **Catalogue** | Categories, Catalogue checklist, Product reviews, Bulk import |
 | **Money and records** | Reports, Exports |
 | **Launch and setup** | Store setup, Storefront preview, Policies, Shop acceptance, Launch readiness |
@@ -111,9 +111,11 @@ Use the **Search orders** box. You can type:
 - the customer's full mobile number — `01712 345678`, `+8801712345678` (Bangla digits work too)
 - part of the customer's name
 
-The list updates as you type. While a phone number is only partly typed, a grey note says to keep typing: a phone number is found once all 11 digits are in. The chips under the search box (**To verify**, **To pack**, **To dispatch** …) show one group at a time, with a count on each.
+The list updates as you type. While a phone number is only partly typed, a grey note says to keep typing: a phone number is found once all 11 digits are in. **Placed from** and **Placed until** show the orders of chosen days (Bangladesh dates), and **Order status** one status.
 
-On a computer each row shows the order number (with how it came in and when), the customer, the total, a **Status** column and the next step. The Status column lists the order's separate states one under the other — the order, its packing and delivery, the payment (for example **COD to collect**) and any return — so you see them all without scrolling sideways.
+The **queues** show one group at a time, with a count on each: *Overview* (All orders, Needs attention), *Order work* (To verify, To pack, To dispatch, In transit, Returning) and *Money* (COD to collect, and for you alone Payments to verify, Not settled, Closed not collected, Refunds due). On a wide screen they are a column beside the list; on a laptop they sit above it; on a phone they are one row you can swipe.
+
+Each row shows the order number (with how it came in and when), the customer, its states, the total and the next step. The states sit side by side, each its own word: a pending order shows *Pending verification*; a confirmed one shows its packing or delivery (*Not packed*, *Packed*, *Dispatched*, *Delivered*), the payment (for example *৳ 1,510 to collect*) and any return. Red notes under the number say what cannot wait: *Overdue by …*, *Cancellation requested*, *Closed before it was paid*.
 
 > Customer names and phone numbers are never shown in the page address, so they don't end up in your browser history.
 
@@ -139,16 +141,16 @@ Important questions are asked before anything happens. Press **Cancel** if you'r
 
 ### The full order page
 
-Open an order by its number. On a computer the page has two columns: the work on the left, the customer on the right. On a phone everything is in one column, with the customer right after the next step.
+Open an order by its number. Under the title: how it came in, when, how it is paid and its total. On a computer the page has two columns: the work on the left, the customer on the right. On a phone everything is in one column, with the customer right after the next step.
 
 | Card | What it shows |
 |---|---|
-| **Status** | A progress strip (Verified, Packed, Dispatched, Delivered or Returned to sender, Closed) with the next step marked, then the four separate statuses: order, fulfilment (packing and delivery), payment and return. They are never merged into one. Cancelled and expired orders show no strip. |
-| **Next step** | The steps possible now, as buttons. **Cancel order** and **Mark returned to sender** sit apart, under *If the order cannot go ahead*. |
+| **Next step** | First on the page: a progress strip (Verified, Packed, Dispatched, Delivered or Returned to sender, Closed) with the next step marked, the four separate statuses (order, fulfilment, payment, return; never merged), one sentence saying what to do, and the buttons for it. A customer's cancellation request is decided here. **Cancel order** and **Mark returned to sender** sit apart, under *If the order cannot go ahead*, and ask first. Cancelled and expired orders show no strip. |
 | **Customer and delivery** | Name, phone, address and delivery zone. **Call** opens your phone's dialler; **Copy** puts the phone or address on your clipboard (for the courier's form or WhatsApp). The print button makes the packing and shipping document. |
 | **Items** | What was ordered, at the price it was ordered at, and the expected COD. On a phone each item is a small card with the same figures. |
-| **Cash on delivery** | The money for this order (see section 7). **Record a payment** opens the form; it opens by itself when a delivered order has nothing collected yet. |
-| **Returns and exchanges** | Open requests and their next step. **Record a return or exchange** opens the form while the return window is open. |
+| **Cash on delivery** | The money for this order (see section 7). Before dispatch it is one sentence: what the courier will collect. **Record a payment** opens its form in a window over the page; it is the dark button when a delivered order has nothing collected yet. A cancelled order or a parcel that came back says *Not owed*. |
+| **Returns and exchanges** | Open requests and their next step. **Record a return or exchange** opens its form while the return window is open. When staff mark returned goods received with a shipping cost, they are asked to check the amount first: only you see it afterwards, and staff see *cost recorded*. |
+| **Inspection** | Returned pieces waiting to be checked. **Passed: back to stock** asks first, then puts them back on hand; **Failed** keeps them out. |
 | **History** | Everything that happened, oldest first; the latest step is marked. |
 
 ### Late orders (past 24 hours)
@@ -251,6 +253,8 @@ On a computer, tick several draft products. You can then:
 
 ## 6. Stock
 
+**Inventory** (menu: Daily work) lists every size of every product, product by product, with **On hand**, **Reserved** and **Available** and its state in words: *In stock*, *Low* (you choose what low means: 3, 5 or 10 or fewer), *None available* (stocked before, nothing free now; *All reserved* when every piece is held for orders), *Never stocked* (no stock record at all: not the same as sold out, and not a task by itself) and *Size deactivated* or *Product archived* (not for sale). Returned pieces waiting for inspection are counted apart: they are not on hand until they pass. Search by product name or SKU; the buttons above the list show one state at a time. **Receive** opens the same receiving panel as on the product's page.
+
 Every variant has its own stock page (click its code, the SKU).
 
 | Action | When |
@@ -270,7 +274,7 @@ The **movement history** lists every change with who made it, in plain words (*R
 
 ### Counting your stock
 
-Once in a while, do a **Stock count** (menu: Daily work → Stock counts). Print the count sheet, count the items, type the numbers, review the differences, and apply. Every difference is saved with a reason.
+Once in a while, do a **Stock count** (menu: Daily work → Stock counts). Press **Start count**, choose every SKU or a list, print the count sheet, count the items and type the numbers: the difference with the system shows as you type. **Save counts** keeps your progress; a count in progress is listed at the top of the Stock counts page with **Resume**. Review the differences on the right and **Apply corrections** with a reason (you or a Store Manager; Inventory Staff count but do not apply). **Discard count** closes it without changing stock.
 
 ---
 
