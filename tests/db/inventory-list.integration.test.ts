@@ -102,6 +102,25 @@ describe("the inventory list", () => {
     expect(all.totals).toEqual({ onHand: 10 + 2 + 2 + 4 + 1, reserved: 2, available: 10 + 2, awaitingInspection: 1 });
   });
 
+  it("when the list is cut short, says so, and the counts, the totals and every filter still cover every matching size", async () => {
+    const all = await read();
+    const cut = await readInventory(db, owner, { q: PREFIX, filter: "all", low: 3, limit: 2 });
+    expect(cut.rows.map((r) => r.sku)).toEqual(all.rows.slice(0, 2).map((r) => r.sku));
+    expect(cut.truncated).toBe(true);
+    expect(all.truncated).toBe(false);
+    expect(cut.counts).toEqual(all.counts);
+    expect(cut.totals).toEqual(all.totals);
+    // A filter is applied before the cut: the inactive sizes are found even when the first rows listed are others.
+    const inactive = await readInventory(db, owner, { q: PREFIX, filter: "inactive", low: 3, limit: 2 });
+    expect(new Set(inactive.rows.map((r) => r.sku))).toEqual(new Set([sku.deactivated, sku.archived]));
+    expect(inactive.truncated).toBe(false);
+    // No match: no rows, zero counts and totals (never a missing figure).
+    const none = await readInventory(db, owner, { q: `${PREFIX}-nothing`, filter: "all", low: 3 });
+    expect(none).toEqual({ rows: [], counts: { all: 0, low: 0, none: 0, never: 0, inspection: 0, inactive: 0 }, totals: { onHand: 0, reserved: 0, available: 0, awaitingInspection: 0 }, truncated: false });
+    expect(await errorCodeOf(readInventory(db, owner, { filter: "all", low: 3, limit: 0 }))).toBe("INVALID_INPUT");
+    expect(await errorCodeOf(readInventory(db, owner, { filter: "all", low: 3, limit: 2_001 }))).toBe("INVALID_INPUT");
+  });
+
   it("moves a size between low and in stock with the view's line, never changing the data", async () => {
     expect((await read("low", owner, 1)).rows).toEqual([]);
     expect((await read("low", owner, 10)).rows.map((r) => r.sku).sort()).toEqual([sku.low, sku.plenty].sort());

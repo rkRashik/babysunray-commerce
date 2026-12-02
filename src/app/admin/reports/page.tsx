@@ -119,7 +119,7 @@ async function ReportBody({ principal, range, tab }: { principal: Principal; ran
   const [report, cod, inventory] = await Promise.all([
     range ? getPeriodReport(db, principal, range) : null,
     seesFinance(principal) ? getCodReconciliation(db, principal) : null,
-    stockNow ? readInventory(db, principal, { filter: "all", low: 3 }) : null,
+    stockNow ? readInventory(db, principal, { filter: "all", low: 3, limit: 1 }) : null,
   ]);
   const f = report?.finance ?? null;
   const tabHref = (id: Tab) => `/admin/reports?from=${range?.from ?? ""}&to=${range?.to ?? ""}&tab=${id}`;

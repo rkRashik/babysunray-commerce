@@ -190,7 +190,7 @@ it("orders: list pages, attention filter, dashboard, a year's report, guest subm
   await measure("reports.period.365days", () => getPeriodReport(db, owner, parseDateRange(yearAgo, today)));
   // Gate 3 and 4 reads: the COD reconciliation behind Reports (with the returned-in-full exception) and the inventory list.
   await measure("reports.codReconciliation", () => getCodReconciliation(db, owner), "every open COD order and the outstanding buckets");
-  await measure("inventory.list.all", () => readInventory(db, owner, { filter: "all", low: 3 }), "bounded at 2,000 sizes of 15,000");
+  await measure("inventory.list.all", () => readInventory(db, owner, { filter: "all", low: 3 }), "lists 2,000 sizes of 15,000; counts and totals over all");
   await measure("inventory.list.search", () => readInventory(db, owner, { q: "PERF-77", filter: "all", low: 3 }));
   await explain("orders.attention", sql`select id from orders where order_status = 'verification_expired' or (order_status = 'pending_verification' and verification_expires_at <= now()) or exists (select 1 from cancellation_requests c where c.order_id = orders.id and c.status = 'open') order by created_at desc, id desc limit 26`);
 

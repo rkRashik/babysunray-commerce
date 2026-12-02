@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { cn } from "@/lib/utils";
 import { roleHasPermission } from "@/modules/auth/permissions";
 import { DomainError } from "@/modules/domain-error";
-import { isStockFilter, MAX_INVENTORY_ROWS, readInventory, type StockFilter } from "@/modules/inventory/stock-list";
+import { isStockFilter, readInventory, type StockFilter } from "@/modules/inventory/stock-list";
 import { AutoFilterForm } from "../_components/auto-submit";
 import { AdminShell, productTitle } from "../_components/shell";
 import { requireAdmin } from "../_lib/session";
@@ -143,7 +143,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         ) : (
           <InventoryList groups={groups} userId={principal.userId} canReceive={canReceive} />
         )}
-        {data?.truncated ? <p className="border-t px-5 py-3 text-xs text-muted-foreground">The first {MAX_INVENTORY_ROWS} sizes are shown. Search to find the others.</p> : null}
+        {data?.truncated ? (
+          <p role="status" data-testid="inventory-truncated" className="border-t bg-warning-soft px-5 py-3 text-sm">
+            Showing the first {data.rows.length.toLocaleString("en-IN")} of {data.counts[filter].toLocaleString("en-IN")} sizes. The figures and counts above cover all of
+            them. Search or choose a state to find the others.
+          </p>
+        ) : null}
       </section>
     </AdminShell>
   );
