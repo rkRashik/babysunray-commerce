@@ -1,6 +1,6 @@
 # Release readiness checklist
 
-**Status:** Draft — Founder Review. **Purpose:** each prerequisite for a public release with its state, the evidence behind it and who acts next. Checked on 3 Dec 2026 against branch `admin-experience-rebuild` on the developer's computer; nothing hosted was read or changed.
+**Status:** Draft — Founder Review. **Purpose:** each prerequisite for a public release with its state, the evidence behind it and who acts next. Checked on 3 Dec 2026 against branch `admin-experience-rebuild` on the developer's computer; the staging rows were rechecked read-only in the staging preflight the same day (project metadata and the founder's saved migration reports; nothing hosted was changed).
 
 **States:** **Verified** (a test, drill or check in this repository shows it, on the stated data); **Blocked** (does not exist yet); **Needs founder decision**; **Not yet tested** (built, not proven where it matters). A local or fictional-data result is not evidence about staging or production.
 
@@ -11,9 +11,10 @@
 | Local, staging and production kept apart | Verified (code) | Commands refuse the wrong database: `tests/modules/hosted-target.test.ts`, `tests/db/connection-guard.test.ts`, `tests/db/migrate-dev.integration.test.ts`; tests run only on `babysunray_test` | None |
 | Production database | Blocked | Does not exist ([storefront-launch-decisions.md](../product/storefront-launch-decisions.md), L5) | Founder decision L5 |
 | Migration inventory | Verified (text) | 26 files; `npm run migrations:review`: one deleting statement (0010, old tracking rate-limit rows), constraint drops re-created in the same files | None |
-| Staging at migration 0025 | Not yet tested | The current code needs 0024 and 0025. Documents disagree: an uncommitted edit of [acceptance.md](acceptance.md) says 26 of 26 were applied on 22 Nov 2026; its committed text and CLAUDE.md say they are still needed. Not checked here (no hosted access) | Founder: confirm with the staging migration report |
+| Staging at migration 0025 | Verified (report of 22 Nov 2026) | The founder's saved report `migrate-20261122-final.json` names project `babysunray-staging`: 26 of 26 applied, every hash and time matching. No migration file changed after that run (last change `a0cd3ea`, before it), so today's code expects exactly that schema. Not rechecked live: the project is paused | Founder: after restoring the project, `npm run test:staging` or the migration report shows 26 of 26 before deploying |
 | Local development database | Not yet tested | `npm run config:check`: 19 of 26 migrations applied on `babysunray_dev` | Founder: `npm run db:migrate` (back up first if it holds anything you want) |
-| Environment settings | Verified (local, names only) | `npm run config:check`; staging and Netlify settings not read | Founder: `npm run staging:preflight` |
+| Environment settings | Verified (names only) | `npm run config:check` (local); `npm run staging:preflight`: every staging setting present (3 Dec 2026). Netlify's own variables not read | None |
+| Staging project running | Blocked | `babysunray-staging` and a second project, `babysunray-acceptance` (created 22 Nov 2026), are both paused (INACTIVE); the site cannot reach its database until one is restored. Which project the Netlify site uses is not recorded in the repository | Founder: say which project is staging, restore it |
 
 ## Backup and recovery
 
