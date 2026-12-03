@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedSku, seedStorefrontProduct, signIn, testDatabase, acceptConfirmations } from "./support";
+import { E2E_OWNER, clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedSku, seedStorefrontProduct, signIn, testDatabase, acceptConfirmations } from "./support";
 
 // Staff & access and manual advance payments (ADR-0013) in real browsers against the real server, Better Auth and
 // PostgreSQL: the Owner invites Orders Staff, the invitation is accepted in another browser, staff see only their pages
@@ -77,7 +77,13 @@ test("the Owner invites Orders Staff, who join with their own password and see o
   for (const hidden of ["Staff & access", "Payment methods", "Store settings", "Exports", "Reports"]) await expect(nav.getByRole("link", { name: hidden })).toHaveCount(0);
   // Typing an Owner page's address is refused on the server, not only hidden.
   for (const path of ["/admin/staff", "/admin/settings/payments", "/admin/settings/store", "/admin/exports"]) {
-    expect((await staff.goto(path))!.status(), path).toBe(403);
+    const refused = (await staff.goto(path))!;
+    expect(refused.status(), path).toBe(403);
+    // The refused page's response carries nothing of the page: not the Owner's address (Staff & access lists it), no setting form.
+    const body = await refused.text();
+    expect(body, path).not.toContain(E2E_OWNER.email);
+    expect(body, path).not.toContain("Create invitation link");
+    expect(body, path).not.toContain("Recent exports");
     await expect(staff.getByRole("heading", { name: "This page is not part of your role" }), path).toBeVisible();
     await expect(staff.getByText("Your role, Orders Staff, does not include this page."), path).toBeVisible();
     await expect(staff.getByRole("heading", { name: /went wrong/ }), path).toHaveCount(0);
