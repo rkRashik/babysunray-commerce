@@ -72,3 +72,5 @@ $RECYCLE.BIN/
 # Encrypted photo backups (npm run media:backup) never belong in the repository.
 *.bsmedia
 *.bsmedia.partial
+# Netlify CLI state and local build output (docs/operations/staging-site-plan.md): never committed.
+.netlify/
