@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, ensureZones, seedSku, seedStorefrontProduct, signIn, testDatabase, uniqueName, openPanel } from "./support";
+import { addSize, clearSignInLimits, fillNewProduct, ensureZones, seedSku, seedStorefrontProduct, signIn, testDatabase, uniqueName, openPanel, acceptConfirmations, signOutFromMenu } from "./support";
 
 // The Admin on a phone-sized screen (Pixel 7 profile: touch, 412 px wide).
 
@@ -16,7 +16,7 @@ async function noSideScroll(page: import("@playwright/test").Page): Promise<void
 
 test("an assisted order on a phone: create, confirm and read it without sideways scrolling", async ({ page }) => {
   await ensureZones();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   const sku = await seedSku(3);
   await page.getByRole("navigation", { name: "Quick links" }).getByRole("link", { name: "Orders" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
@@ -59,32 +59,27 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await expect(bar.getByRole("button", { name: "Menu" })).toBeFocused();
   await bar.getByRole("link", { name: "Products" }).tap();
   await page.getByRole("link", { name: "Add product" }).tap();
-  await expect(page.getByRole("heading", { level: 1, name: "New draft product" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New product" })).toBeVisible();
   await noSideScroll(page);
 
   const { slug, sku } = uniqueName("e2e-mob");
   await fillNewProduct(page, { slug, nameEn: "Mobile Romper" });
   await page.getByRole("button", { name: "Create draft" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Draft product created.");
+  await expect(page.getByRole("status")).toHaveText("Draft created. Customers cannot see it until it is published.");
   await noSideScroll(page);
 
-  await openPanel(page, "Add a variant");
-  const form = page.getByRole("region", { name: "Add a variant" });
-  await form.getByLabel("SKU").fill(sku);
-  await form.getByLabel("Price (BDT)").fill("450");
-  await form.getByRole("button", { name: "Add variant" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Variant added.");
+  await addSize(page, { sku, price: "450" });
   await noSideScroll(page);
 
-  await page.getByRole("link", { name: sku, exact: true }).tap();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(sku);
+  await page.getByRole("link", { name: `Stock of ${sku}` }).tap();
+  await expect(page.getByRole("main")).toContainText(sku);
   await noSideScroll(page);
   const receive = page.getByRole("region", { name: "Receive stock" });
   await receive.getByLabel("Units received").fill("3");
   await receive.getByRole("button", { name: "Record receipt" }).tap();
   await expect(page.getByRole("status")).toHaveText("Stock receipt recorded.");
 
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Remove units").tap();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("1");
   await adjust.getByLabel("Reason").fill("Mobile recount");
@@ -100,10 +95,10 @@ test("navigation and the main screens work without sideways scrolling", async ({
   await expect(page.getByRole("list", { name: "Products" }).getByRole("listitem")).toHaveCount(1);
   await noSideScroll(page);
   await page.getByRole("link", { name: /Mobile Romper/ }).tap();
-  await page.getByRole("link", { name: "Edit details" }).tap();
+  await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Name and description/ }).tap();
   await expect(page.getByLabel("Name (English)")).toHaveValue("Mobile Romper");
   await noSideScroll(page);
-  await page.getByRole("button", { name: "Sign out" }).tap();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
 });
 
@@ -115,9 +110,10 @@ test("dashboard, reports, exports and a stock count on a phone, without sideways
     await noSideScroll(page);
   }
   await page.goto("/admin/stock-counts");
-  await page.getByLabel("Only the SKUs listed below").tap();
-  await page.getByLabel("SKUs to count").fill(sku);
-  await page.getByRole("button", { name: "Start count" }).tap();
+  const start = await openPanel(page, "Start count");
+  await start.getByLabel("Only the SKUs listed below").tap();
+  await start.getByLabel("SKUs to count").fill(sku);
+  await start.getByRole("button", { name: "Start count" }).tap();
   await expect(page.getByRole("status").first()).toContainText("Stock count started");
   await noSideScroll(page);
   await page.getByLabel(`Counted units of ${sku}`).fill("2");

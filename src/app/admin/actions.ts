@@ -4,8 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import {
   archiveProductOnce,
-  createProductOnce,
-  createVariantOnce,
+  createDraftOnce,
   deactivateVariantOnce,
   reviewProductOnce,
   updateProductOnce,
@@ -16,7 +15,7 @@ import { suggestUniqueSlug } from "@/modules/catalogue/service";
 import { DomainError } from "@/modules/domain-error";
 import { adjustStockOnce, receiveStockOnce } from "@/modules/inventory/operations";
 import { parseTakaToPaisa } from "@/modules/money";
-import { formError, type FormState, optional, text, wholeNumber } from "./_lib/form";
+import { formError, type FormState, optional, STOCK_UNCONFIRMED, text, wholeNumber } from "./_lib/form";
 import { requireAdmin } from "./_lib/session";
 
 // Admin Server Actions. Each one is a public POST endpoint, so each verifies the session cookie and
@@ -37,12 +36,13 @@ export async function createProductAction(_: FormState, form: FormData): Promise
     const nameBn = optional(form, "nameBn");
     // The web address is optional on the form: left empty, it is made from the name and made unique.
     const slug = text(form, "slug").trim() || (await suggestUniqueSlug(getDb(), nameEn ?? nameBn ?? ""));
-    const { value } = await createProductOnce(getDb(), principal, text(form, "idempotencyKey"), {
+    const { value } = await createDraftOnce(getDb(), principal, text(form, "idempotencyKey"), {
       slug,
       nameEn,
       nameBn,
       descriptionEn: optional(form, "descriptionEn"),
       descriptionBn: optional(form, "descriptionBn"),
+      categoryId: optional(form, "categoryId"),
     });
     productId = value.id;
   } catch (error) {
@@ -57,26 +57,10 @@ export async function suggestSlugAction(name: string): Promise<string> {
   return suggestUniqueSlug(getDb(), String(name).slice(0, 200));
 }
 
-export async function createVariantAction(_: FormState, form: FormData): Promise<FormState> {
-  const principal = await requireAdmin("catalog:write");
-  const productId = text(form, "productId");
-  try {
-    await createVariantOnce(getDb(), principal, text(form, "idempotencyKey"), {
-      productId,
-      sku: text(form, "sku"),
-      size: optional(form, "size"),
-      colour: optional(form, "colour"),
-      pricePaisa: parseTakaToPaisa(text(form, "priceTaka")),
-    });
-  } catch (error) {
-    return formError(error, form);
-  }
-  redirect(`/admin/products/${productId}?done=variant`);
-}
-
-// Edits send every field of the form: an emptied field clears that value. `version` is the version the form
-// was rendered from; it only detects a stale form (VERSION_CONFLICT) and grants nothing.
-export async function updateProductAction(_: FormState, form: FormData): Promise<FormState> {
+// Each section of the product workspace saves only its own fields (an emptied one clears that value), so saving one section
+// never touches another's. `version` is the version the form was rendered from; it only detects a stale form
+// (VERSION_CONFLICT) and grants nothing.
+export async function updateDetailsAction(_: FormState, form: FormData): Promise<FormState> {
   const principal = await requireAdmin("catalog:write");
   const productId = text(form, "productId");
   try {
@@ -88,22 +72,38 @@ export async function updateProductAction(_: FormState, form: FormData): Promise
         nameBn: optional(form, "nameBn"),
         descriptionEn: optional(form, "descriptionEn"),
         descriptionBn: optional(form, "descriptionBn"),
+        sizeGuidanceEn: optional(form, "sizeGuidanceEn"),
+        sizeGuidanceBn: optional(form, "sizeGuidanceBn"),
+        categoryId: optional(form, "categoryId"),
+        // A checkbox is sent only when ticked; the form always shows it, so absent means "no".
+        featured: text(form, "featured") === "on",
+      },
+    });
+  } catch (error) {
+    return formError(error, form);
+  }
+  redirect(`/admin/products/${productId}/edit?done=updated`);
+}
+
+export async function updateFabricAction(_: FormState, form: FormData): Promise<FormState> {
+  const principal = await requireAdmin("catalog:write");
+  const productId = text(form, "productId");
+  try {
+    await updateProductOnce(getDb(), principal, text(form, "idempotencyKey"), {
+      productId,
+      expectedVersion: wholeNumber(text(form, "version"), "Version"),
+      changes: {
         fabricEn: optional(form, "fabricEn"),
         fabricBn: optional(form, "fabricBn"),
         careEn: optional(form, "careEn"),
         careBn: optional(form, "careBn"),
-        sizeGuidanceEn: optional(form, "sizeGuidanceEn"),
-        sizeGuidanceBn: optional(form, "sizeGuidanceBn"),
-        categoryId: optional(form, "categoryId"),
-        // Checkboxes are sent only when ticked; the edit form always shows both, so absent means "no".
-        featured: text(form, "featured") === "on",
         fabricConfirmed: text(form, "fabricConfirmed") === "on",
       },
     });
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=updated`);
+  redirect(`/admin/products/${productId}/fabric?done=fabric-saved`);
 }
 
 export async function updateVariantAction(_: FormState, form: FormData): Promise<FormState> {
@@ -119,7 +119,7 @@ export async function updateVariantAction(_: FormState, form: FormData): Promise
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=variant-updated`);
+  redirect(`/admin/products/${productId}/variants?done=variant-updated`);
 }
 
 export async function archiveProductAction(_: FormState, form: FormData): Promise<FormState> {
@@ -142,7 +142,7 @@ export async function deactivateVariantAction(_: FormState, form: FormData): Pro
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=deactivated`);
+  redirect(`/admin/products/${productId}/variants?done=deactivated`);
 }
 
 export async function receiveStockAction(_: FormState, form: FormData): Promise<FormState> {
@@ -156,7 +156,7 @@ export async function receiveStockAction(_: FormState, form: FormData): Promise<
     });
     sku = value.sku;
   } catch (error) {
-    return formError(error, form);
+    return formError(error, form, STOCK_UNCONFIRMED);
   }
   redirect(`/admin/skus/${encodeURIComponent(sku)}?done=received`);
 }
@@ -181,7 +181,7 @@ export async function adjustStockAction(_: FormState, form: FormData): Promise<F
     });
     sku = value.sku;
   } catch (error) {
-    return formError(error, form);
+    return formError(error, form, STOCK_UNCONFIRMED);
   }
   redirect(`/admin/skus/${encodeURIComponent(sku)}?done=adjusted`);
 }
@@ -195,7 +195,7 @@ export async function reviewProductAction(_: FormState, form: FormData): Promise
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=reviewed`);
+  redirect(`/admin/products/${productId}/publish?done=reviewed`);
 }
 
 /** Publishes the product exactly as the page showed it (its content digest), under the rule that applies here (publication.ts). */
@@ -207,7 +207,7 @@ export async function publishProductAction(_: FormState, form: FormData): Promis
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=published`);
+  redirect(`/admin/products/${productId}/publish?done=published`);
 }
 
 /** Takes a published product off the shop at once (back to draft); its CDN photo copies are removed after the commit. */
@@ -219,5 +219,5 @@ export async function withdrawProductAction(_: FormState, form: FormData): Promi
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=withdrawn`);
+  redirect(`/admin/products/${productId}/publish?done=withdrawn`);
 }

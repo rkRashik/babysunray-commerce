@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import readXlsxFile from "read-excel-file/node";
-import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, testDatabase } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, openPanel, seedSku, signIn, testDatabase, acceptConfirmations, signOutFromMenu } from "./support";
 
 // Dashboard, reports, exports, printing and physical stock counts in a real browser, against the real server,
 // Better Auth and PostgreSQL (babysunray_test). Fictional data only.
@@ -11,7 +11,7 @@ test.beforeAll(ensureZones);
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await signIn(page);
 });
 
@@ -55,22 +55,33 @@ test("the dashboard shows real queues and links to the matching order list; repo
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-robots-tag"]).toContain("noindex");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  // The page streams in: while its parts are put in place the browser briefly holds two copies, then exactly one.
+  await expect(page.getByTestId("generated-at")).toHaveCount(1);
   await expect(page.getByTestId("generated-at")).toContainText("(Dhaka)");
   expect(Number(await page.getByTestId("count-to_pack").textContent())).toBeGreaterThanOrEqual(1);
-  expect(Number(await page.getByTestId("zero-available").textContent())).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("region", { name: "Stock availability" })).toContainText(empty);
+  // A size without any stock movement is never stocked, not "out of stock".
+  expect(Number(await page.getByTestId("stock-never").textContent())).toBeGreaterThanOrEqual(1);
+  await expect(page.getByRole("main")).not.toContainText(/out of stock/i);
+  await page.getByRole("region", { name: "Stock", exact: true }).getByRole("tab", { name: /^Never stocked/ }).click();
+  // The size made here is listed, unless more sizes than the list shows are in the same state.
+  const never = Number(await page.getByTestId("stock-never").textContent());
+  await expect(page.locator(`a[href="/admin/skus/${empty}"]`)).toHaveCount(never > 8 ? (await page.locator(`a[href="/admin/skus/${empty}"]`).count()) : 1);
   await expectLabelledFields(page);
   await expectNoAxeViolations(page);
 
-  await page.locator('[data-queue="to_pack"]').getByRole("link", { name: /^Show all/ }).click();
+  // The Owner's figures for the period, with order value kept apart from money received.
+  await expect(page.getByTestId("business-summary")).toContainText("order value, not money received");
+  await expect(page.getByTestId("dashboard-reconciled")).toHaveText("Records agree");
+  await page.locator('[data-queue="to_pack"]').getByRole("link", { name: /To pack/ }).click();
   await expect(page.getByRole("status").first()).toContainText("Confirmed, to pack");
   await expect(page.getByRole("table", { name: "Orders" }).getByRole("link").first()).toBeVisible();
   const ids = await page.getByRole("table", { name: "Orders" }).getByRole("link").evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).href));
   expect(ids).toContain(orderUrl);
 
-  // An Owner-chosen low-stock view, and a rejected value.
+  // A low-stock number that is not one of the views is ignored: the usual view is shown.
   await page.goto("/admin/dashboard?low=abc");
-  await expect(page.locator("main").getByRole("alert")).toContainText("whole number");
+  await page.getByRole("region", { name: "Stock", exact: true }).getByRole("tab", { name: /^Low/ }).click();
+  await expect(page.getByRole("link", { name: "At most 3 available" })).toHaveAttribute("aria-current", "page");
 
   await nav(page).getByRole("link", { name: "Reports" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Reports" })).toBeVisible();
@@ -137,10 +148,15 @@ test("exports: XLSX and CSV downloads with text phone numbers, Bangla and an aud
   expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   expect(bytes.toString("utf8")).toContain(sku);
 
-  // A filter that does not apply to the dataset is refused with a message, not ignored.
+  // A filter that does not apply to the dataset cannot be chosen, and says so beside the form.
   await page.getByRole("combobox", { name: /^Dataset/ }).selectOption("stock");
-  await page.getByLabel("Order source").selectOption("whatsapp");
-  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByLabel("Order source")).toBeDisabled();
+  await expect(page.getByRole("region", { name: "About this export" })).toContainText("Order filters");
+  // Sent anyway (a crafted request), it is refused with a message, not ignored.
+  const crafted = await page.request.post("/admin/exports/download", { form: { dataset: "stock", format: "csv", source: "whatsapp" }, headers: { origin: new URL(page.url()).origin }, maxRedirects: 0 });
+  expect(crafted.status()).toBe(303);
+  expect(crafted.headers().location).toContain("error=invalid");
+  await page.goto(`/admin/exports?error=invalid`);
   await expect(page.locator("main").getByRole("alert")).toContainText("could not be made");
 
   await page.reload();
@@ -164,7 +180,7 @@ test("exports refuse other origins and anyone signed out", async ({ page, playwr
     await anonymous.dispose();
   }
   // After signing out, the same browser can no longer export.
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
   const after = await page.request.post("/admin/exports/download", { form: { dataset: "orders", format: "csv" }, headers: { origin: baseURL as string }, maxRedirects: 0 });
   expect(after.status()).toBe(303);
@@ -173,9 +189,10 @@ test("exports refuse other origins and anyone signed out", async ({ page, playwr
 async function startCount(page: Page, sku: string) {
   await nav(page).getByRole("link", { name: "Stock counts" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Stock counts" })).toBeVisible();
-  await page.getByLabel("Only the SKUs listed below").check();
-  await page.getByLabel("SKUs to count").fill(sku.toLowerCase());
-  await page.getByRole("button", { name: "Start count" }).click();
+  const start = await openPanel(page, "Start count");
+  await start.getByLabel("Only the SKUs listed below").check();
+  await start.getByLabel("SKUs to count").fill(sku.toLowerCase());
+  await start.getByRole("button", { name: "Start count" }).click();
   await expect(page.getByRole("status").first()).toContainText("Stock count started");
   return page.url().split("?")[0];
 }
@@ -196,7 +213,7 @@ test("a stock count: enter, resume, review, refuse without a reason, apply once"
 
   // Interrupted: leave and come back later.
   await page.goto("/admin/stock-counts");
-  await page.getByRole("status").getByRole("link", { name: /^resume/ }).first().click();
+  await page.getByRole("region", { name: /^In progress/ }).getByRole("link", { name: /^Resume/ }).first().click();
   await expect(page.getByLabel(`Counted units of ${sku}`)).toHaveValue("7");
   await expect(page.getByTestId("review-summary")).toContainText("1 with a difference");
   await expect(page.getByRole("list", { name: "Proposed corrections" })).toContainText("+2");

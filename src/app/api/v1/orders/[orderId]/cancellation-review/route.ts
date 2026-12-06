@@ -1,5 +1,6 @@
 import { apiPost, methodNotAllowed, parsePath } from "@/api/v1/http";
 import { cancellationReviewRequest, orderPath, toOrderDto } from "@/api/v1/order-schemas";
+import { orderView } from "@/modules/orders/access";
 import { reviewCancellationOnce } from "@/modules/orders/operations";
 
 export const runtime = "nodejs";
@@ -12,7 +13,7 @@ export const POST = apiPost<{ orderId: string }, typeof cancellationReviewReques
   async ({ params, body, idempotencyKey, db, principal }) => {
     const { orderId } = parsePath(params, orderPath);
     const { value, replayed } = await reviewCancellationOnce(db, principal, idempotencyKey, { orderId, expectedVersion: body.version, decision: body.decision });
-    return { value: toOrderDto(value), replayed };
+    return { value: toOrderDto(orderView(principal, value)), replayed };
   },
 );
 

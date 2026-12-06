@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectNoAxeViolations, openPanel, productOf, seedSku, signIn, smallTargets } from "./support";
+import { clearSignInLimits, ensureZones, expectNoAxeViolations, openPanel, productOf, seedSku, signIn, smallTargets, acceptConfirmations, openSection } from "./support";
 
 // The product, order, stock and report workspaces in a real browser: the product overview and its next step, the
 // numbered publishing steps, action panels opened from the keyboard, the order's next step apart from cancelling,
@@ -28,43 +28,41 @@ async function newOrder(page: Page, sku: string): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
-test("a product opens on an overview with its stock and next step; publishing is three numbered steps", async ({ page }) => {
+test("a product opens on an overview with its stock and next step; its sections are pages; publishing says what is missing", async ({ page }) => {
   const sku = await seedSku(4);
   const { id } = await productOf(sku);
   await page.goto(`/admin/products/${id}`);
 
   await expect(page.getByTestId("product-status")).toContainText("Draft");
-  await expect(page.getByTestId("product-status")).toContainText("Not shown to customers");
-  await expect(page.getByTestId("product-glance")).toContainText("1 active");
-  await expect(page.getByTestId("product-glance")).toContainText("On hand: 4");
-  await expect(page.getByTestId("product-glance")).toContainText("Available for orders: 4");
+  await expect(page.getByTestId("product-glance")).toContainText("Active sizes1");
+  await expect(page.getByTestId("product-glance")).toContainText("On hand4");
+  await expect(page.getByTestId("product-glance")).toContainText("Reserved0Available4");
   // The next step comes from the publication blockers: something to finish, or publishing switched off.
   await expect(page.getByTestId("next-step")).toContainText(/before you can publish|Publishing is off/);
 
-  // The jump links reach each part of the page.
-  await page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "Publishing" }).click();
-  await expect(page).toHaveURL(/#section-publishing$/);
-  await expect(page.getByRole("heading", { name: "Publishing", level: 2 })).toBeInViewport();
+  // The sections are pages of their own, reached from the section rail, which marks the current one.
+  await openSection(page, "Review and publish");
+  await expect(page).toHaveURL(/\/publish$/);
+  await expect(page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: /^Review and publish/ })).toHaveAttribute("aria-current", "page");
 
-  // Publishing: three steps in order; nothing is reviewed yet, so step 2 is not done and step 3 lists what is missing.
-  const publishing = page.getByRole("region", { name: "Publishing" });
-  await expect(publishing.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3 }) })).toHaveCount(3);
-  await expect(publishing.locator('[data-step="2"]')).toHaveAttribute("data-done", "false");
-  await expect(publishing.getByRole("heading", { name: /Mark the content as reviewed \(not done\)/ })).toBeVisible();
+  // Nothing is reviewed yet and things are missing: both are said, and there is nothing to publish with.
+  await expect(page.getByTestId("publication-state")).toContainText("not shown to customers");
+  await expect(page.getByTestId("review-state")).toHaveText("Not reviewed yet.");
   await expect(page.getByTestId("publication-blockers")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish to the shop" })).toHaveCount(0);
+  await expect(page.getByTestId("readiness").locator('[data-met="false"]').first()).toBeVisible();
 
-  // The variant form waits behind its panel (the product has a variant); the keyboard opens it.
-  const variants = page.getByRole("region", { name: "Variants and stock" });
-  await expect(variants.getByRole("row", { name: new RegExp(sku) })).toContainText("4");
-  await expect(page.getByLabel("SKU")).toBeHidden();
-  await page.locator("summary").filter({ hasText: "Add a variant" }).focus();
+  // Sizes: the saved one with its stock; the keyboard adds a row, and focus goes to its first field.
+  await openSection(page, "Sizes and stock");
+  await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("4 on hand");
+  await page.getByRole("button", { name: "Add a row" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("region", { name: "Add a variant" }).getByLabel("SKU")).toBeVisible();
+  await expect(page.getByLabel("Size, new row 1", { exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "Archive product" })).toBeHidden();
   await expectNoAxeViolations(page);
 });
 
-test("an order shows its next step apart from cancelling, the customer beside it, money with meanings and a timeline", async ({ page, context }) => {
+test("an order shows its next step apart from cancelling, the customer beside it, money in words and a timeline", async ({ page, context }) => {
   const sku = await seedSku(3);
   const orderPath = await newOrder(page, sku);
 
@@ -82,7 +80,7 @@ test("an order shows its next step apart from cancelling, the customer beside it
 
   // On a desktop the customer card sits beside the work, not under it.
   await page.setViewportSize({ width: 1440, height: 900 });
-  const status = await page.getByRole("region", { name: "Status" }).boundingBox();
+  const status = await page.getByRole("region", { name: "Next step" }).boundingBox();
   const customer = page.getByRole("region", { name: "Customer and delivery" });
   const side = await customer.boundingBox();
   expect(side!.x).toBeGreaterThan(status!.x + status!.width);
@@ -93,10 +91,11 @@ test("an order shows its next step apart from cancelling, the customer beside it
   await expect(customer.getByRole("status").first()).toHaveText("phone number copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("01711000077");
 
-  // Money: expected is labelled as not money received; nothing is collected yet.
+  // Money before dispatch: one sentence, what the courier will collect, labelled as not money received; no figures of ৳ 0.
   const cod = page.getByTestId("cod");
+  await expect(cod).toContainText("The courier collects");
   await expect(cod).toContainText("Not money received");
-  await expect(cod.locator(".of-stat").filter({ hasText: "Collected by courier" })).toContainText("৳ 0");
+  await expect(cod.getByText("Collected by courier")).toHaveCount(0);
 
   // History: a timeline, oldest first, the latest step last.
   const history = page.getByRole("list", { name: "Order history" });
@@ -122,6 +121,8 @@ test("stock and report figures say what they mean; the money words are explained
 
   await page.goto("/admin/reports");
   const kpis = page.getByTestId("report-kpis");
+  // The figures are streamed in: read them once they are in place, once.
+  await expect(kpis).toHaveCount(1);
   await expect(kpis).toContainText("Orders placed (activity, not money)");
   await expect(kpis).toContainText("Money recorded (by the date you entered)");
   await expect(kpis).toContainText("Not sales or money received.");
@@ -144,13 +145,15 @@ test("the product, order, stock, report and edit pages fit a phone with 44-pixel
     await page.goto(path);
     await check(path);
   }
-  await page.goto(`/admin/products/${id}`);
-  await openPanel(page, "Add a variant");
-  await openPanel(page, "Archive this product");
-  await check("product, panels open");
+  await page.goto(`/admin/products/${id}/variants`);
+  await check("sizes and stock");
+  await page.getByRole("button", { name: "Add a row" }).click();
+  await page.getByRole("button", { name: "Add several sizes" }).click();
+  await check("sizes and stock, a new row");
+  await page.getByTestId("header-save").getByRole("button", { name: "Discard" }).click();
 
   // A dispatched order has the longest step names (Mark returned to sender …).
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await page.goto(orderPath);
   for (const button of ["Confirm order (verified with the customer)", "Mark packed", "Dispatch"]) {
     const before = await page.getByTestId("order-version").textContent();
@@ -161,8 +164,8 @@ test("the product, order, stock, report and edit pages fit a phone with 44-pixel
   await check("order, dispatched");
 });
 
-test("payment and return forms open from their panels, and a saved payment closes its panel again", async ({ page }) => {
-  page.on("dialog", (dialog) => void dialog.accept());
+test("payment and return forms open in dialogs, and a saved payment closes its dialog", async ({ page }) => {
+  await acceptConfirmations(page);
   const sku = await seedSku(2);
   await newOrder(page, sku);
   const step = async (button: string) => {
@@ -172,20 +175,19 @@ test("payment and return forms open from their panels, and a saved payment close
   };
   for (const button of ["Confirm order (verified with the customer)", "Mark packed", "Dispatch", "Record delivery"]) await step(button);
 
-  // Delivered with nothing collected: recording the collection is the next thing, so its panel is already open.
-  const payment = page.locator("details.of-panel").filter({ hasText: "Record a payment" });
-  await expect(payment).toHaveAttribute("open", "");
-  const cod = page.getByRole("region", { name: "Cash on delivery" });
+  // Delivered with nothing collected: recording the collection is the next thing, so its button is the primary one.
+  const record = page.getByRole("region", { name: "Cash on delivery" }).getByRole("button", { name: "Record a payment", exact: true });
+  await expect(record).toHaveClass(/bg-primary/);
+  const cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Courier collected").check();
   await cod.getByLabel("Amount (BDT)").fill("100");
   const before = await page.getByTestId("order-version").textContent();
   await cod.getByRole("button", { name: "Record amount" }).click();
   await expect(page.getByTestId("order-version")).not.toHaveText(before!);
-  await expect(payment).not.toHaveAttribute("open");
+  await expect(cod).toBeHidden();
 
-  // A return request is recorded through its own panel.
-  await openPanel(page, "Record a return or exchange");
-  const panel = page.getByRole("region", { name: "Record a return or exchange" });
+  // A return request is recorded in its own dialog.
+  const panel = await openPanel(page, "Record a return or exchange");
   await panel.getByLabel("Return (refund)").check();
   await panel.getByLabel(/^Size or preference/).check();
   await panel.getByLabel(`Units of ${sku} coming back (of 1)`).fill("1");
@@ -211,33 +213,34 @@ test("the product list keeps less frequent filters behind one button and shows e
   await page.getByLabel("Status").selectOption("draft");
   await expect(page).toHaveURL(/status=draft/);
   await expect(chips.getByRole("link")).toHaveCount(2);
-  await chips.getByRole("link", { name: "Remove filter: Out of stock" }).click();
+  await chips.getByRole("link", { name: "Remove filter: None available" }).click();
   await expect(page).not.toHaveURL(/stock=/);
   await expect(page).toHaveURL(/status=draft/);
   await expect(chips.getByRole("link")).toHaveCount(1);
 });
 
-test("on a phone, variants are cards with their stock and actions, and the menu lists every page in two columns", async ({ page }) => {
+test("on a phone, sizes are cards with their stock and actions, and the menu lists every page in large rows", async ({ page }) => {
   const sku = await seedSku(3);
   const { id } = await productOf(sku);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/admin/products/${id}`);
-  await expect(page.getByRole("table", { name: "Variants table" })).toBeHidden();
-  const card = page.getByRole("list", { name: "Variants" }).getByRole("listitem").filter({ hasText: sku });
-  await expect(card).toContainText("Available");
+  await page.goto(`/admin/products/${id}/variants`);
+  await expect(page.getByText("Price", { exact: true })).toBeHidden();
+  const card = page.getByRole("row", { name: new RegExp(sku) });
+  await expect(card).toContainText("3 available");
   await expect(card.getByRole("link", { name: `Stock of ${sku}` })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Deactivate" })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Receive stock for/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Edit/ })).toBeVisible();
   await card.getByRole("link", { name: `Stock of ${sku}` }).click();
   await expect(page.getByTestId("on-hand")).toHaveText("3");
 
   await page.getByTestId("admin-menu-button").click();
   const menu = page.getByTestId("admin-menu");
-  await expect(menu.getByText("Opening the shop")).toBeVisible();
-  // Measured in one frame, so the sheet's rise does not matter: Dashboard and Orders share a row.
+  await expect(menu.getByText("Launch and setup")).toBeVisible();
+  // The same navigation as the desktop column, one page per row: Orders directly under Dashboard.
   const [dashboardTop, ordersTop] = await menu.evaluate((el) =>
     ["Dashboard", "Orders"].map((name) => [...el.querySelectorAll("a")].find((a) => a.textContent?.trim() === name)!.getBoundingClientRect().top),
   );
-  expect(ordersTop).toBeCloseTo(dashboardTop, 0);
+  expect(ordersTop).toBeGreaterThan(dashboardTop);
   expect(await smallTargets(page)).toEqual([]);
 });
 
@@ -259,31 +262,29 @@ test("on a 1280 × 800 laptop: every order column in view without sideways scrol
   const sku = await seedSku(3);
   await newOrder(page, sku);
 
-  // The orders table fits: no sideways scroll, and the status columns sit wholly left of the sticky next-step column.
+  // The orders table fits: no sideways scroll on the page or in the table, and every column, the row's action included, is in view.
   await page.goto("/admin/orders");
   const table = page.getByRole("table", { name: "Orders" });
   await expect(table).toBeVisible();
-  const fit = await page.getByRole("region", { name: "Orders table" }).evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(fit).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   for (const name of ["Order", "Customer", "Total", "Status"]) await expect(table.getByRole("columnheader", { name, exact: true })).toBeInViewport({ ratio: 1 });
-  // The order's separate states are each named (one column, never merged into one word).
-  await expect(table.getByRole("row").nth(1)).toContainText("Order:");
-  await expect(table.getByRole("row").nth(1)).toContainText("Fulfilment:");
-  const sticky = (await table.locator("thead th.of-sticky-end").boundingBox())!;
-  const status = (await table.getByRole("columnheader", { name: "Status", exact: true }).boundingBox())!;
-  expect(status.x + status.width).toBeLessThanOrEqual(sticky.x + 1);
-  // Every queue chip is in view (they wrap on a desktop rather than sliding out of sight).
+  await expect(table.getByRole("row").nth(1).getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  // The order's separate states are each named for a screen reader, never merged into one word.
+  await expect(table.getByRole("row").nth(1)).toContainText(/(Order|Fulfilment): /);
+  // Every queue is in view (a column beside the list on a laptop, not a row sliding out of sight).
   for (const chip of await page.getByRole("navigation", { name: "Order queues" }).getByRole("link").all()) await expect(chip).toBeInViewport({ ratio: 1 });
 
   // Quick view: the page behind stays put while it is open; Escape closes it and focus returns to the button.
   const eye = page.getByRole("button", { name: /^Quick view ORD-/ }).first();
   await eye.click();
   await expect(page.getByRole("dialog", { name: "Order quick view" }).getByRole("region", { name: "Items" })).toBeVisible();
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe("hidden");
+  // The page behind does not scroll while the panel is open.
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe("hidden");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Order quick view" })).toBeHidden();
   await expect(eye).toBeFocused();
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe("hidden");
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
 
   // The sidebar with every group open: its menu scrolls on its own and the last page in it can be reached and opened.
   await page.goto("/admin/settings/store");

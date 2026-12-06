@@ -1,107 +1,65 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
-import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
-import { getProductWithVariants, listCategories } from "@/modules/catalogue/service";
-import { DomainError } from "@/modules/domain-error";
-import { updateProductAction } from "../../../actions";
-import { ActionForm, Checkbox, Field, SelectField } from "../../../_components/action-form";
-import { UnsavedChangesGuard } from "../../../_components/editable-section";
-import { LanguageTabs } from "../../../_components/language-tabs";
-import { AdminShell, Section, productTitle } from "../../../_components/shell";
+import { listCategories } from "@/modules/catalogue/service";
+import { updateDetailsAction } from "../../../actions";
+import { Checkbox } from "../../../_components/action-form";
+import { noticeFor } from "../../../_components/shell";
 import { requireAdmin } from "../../../_lib/session";
+import { BilingualPair } from "../../_components/bilingual";
+import { CategoryPicker } from "../../_components/category-picker";
+import { NotEditable } from "../../_components/not-editable";
+import { ProductWorkspace, SectionHeading, Surface } from "../../_components/product-workspace";
+import { SectionForm } from "../../_components/section-form";
+import { loadProduct } from "../../_lib/workspace";
 
-export const metadata = { title: "Edit product · Admin" };
+export const metadata = { title: "Name and description · Product · Admin" };
 
-const empty = (values: (string | null)[]) => values.filter((v) => !v || v.trim() === "").length;
+type Props = { params: Promise<{ productId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-// Edits a draft product's content in both languages. The form carries the version it was rendered from, so a
-// save after someone else's change is refused instead of silently overwriting it. Nothing is translated or
-// generated: an empty language stays empty and the readiness checklist says so.
-export default async function EditProductPage({ params }: { params: Promise<{ productId: string }> }) {
-  await requireAdmin("catalog:read", "catalog:write");
+// The product's name, description and place in the shop. The form carries the version it was rendered from, so a save after
+// someone else's change is refused instead of silently overwriting it. Nothing is translated or generated.
+export default async function EditProductPage({ params, searchParams }: Props) {
+  const principal = await requireAdmin("catalog:read", "catalog:write", "stock:read");
   const { productId } = await params;
-  const db = getDb();
-  const product = await getProductWithVariants(db, productId).catch((error: unknown) => {
-    if (error instanceof DomainError && (error.code === "PRODUCT_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
-    throw error;
-  });
-  const categories = await listCategories(db);
-  const { title, lang } = productTitle(product);
-  const back = `/admin/products/${product.id}`;
-  const crumbs = [
-    { href: "/admin", label: "Products" },
-    { href: back, label: title, lang },
-  ];
-
-  if (product.status !== "draft") {
-    return (
-      <AdminShell title="Edit details" breadcrumbs={crumbs}>
-        <p role="status" className="text-sm text-gray-700">
-          This product is {product.status}, so it cannot be edited. <Link href={back} className="underline">Back to the product</Link>.
-        </p>
-      </AdminShell>
-    );
-  }
+  const w = await loadProduct(productId);
+  const { product } = w;
+  const [categories, { done }] = await Promise.all([listCategories(getDb()), searchParams]);
+  const values = {
+    nameEn: product.nameEn ?? "",
+    nameBn: product.nameBn ?? "",
+    descriptionEn: product.descriptionEn ?? "",
+    descriptionBn: product.descriptionBn ?? "",
+    sizeGuidanceEn: product.sizeGuidanceEn ?? "",
+    sizeGuidanceBn: product.sizeGuidanceBn ?? "",
+  };
 
   return (
-    <AdminShell title="Edit details" breadcrumbs={crumbs}>
-      <Section title="Product details">
-        <p className="text-sm text-gray-700">
-          Web address: <span className="font-mono">{product.slug}</span> (cannot be changed). Empty a field to remove it; at least one name must remain. Write each language yourself:
-          nothing is translated automatically.
-        </p>
-        <UnsavedChangesGuard>
-        <ActionForm action={updateProductAction} idempotencyKey={randomUUID()} hidden={{ productId: product.id, version: String(product.version) }} submitLabel="Save changes">
-          <LanguageTabs
-            emptyEn={empty([product.nameEn, product.descriptionEn, product.fabricEn, product.careEn])}
-            emptyBn={empty([product.nameBn, product.descriptionBn, product.fabricBn, product.careBn])}
-            english={
-              <>
-                <Field name="nameEn" label="Name (English)" maxLength={200} defaultValue={product.nameEn ?? ""} hint="A name in English or Bangla is required." />
-                <Field name="descriptionEn" label="Description (English)" multiline maxLength={5000} defaultValue={product.descriptionEn ?? ""} />
-                <Field
-                  name="fabricEn"
-                  label="Fabric (English)"
-                  multiline
-                  maxLength={1000}
-                  defaultValue={product.fabricEn ?? ""}
-                  hint="Only what you can show: the care label or the supplier's document. No claims such as organic, hypoallergenic or certified without evidence."
-                />
-                <Field name="careEn" label="Care instructions (English)" multiline maxLength={1000} defaultValue={product.careEn ?? ""} />
-                <Field name="sizeGuidanceEn" label="Size or age guidance, optional (English)" multiline maxLength={1000} defaultValue={product.sizeGuidanceEn ?? ""} />
-              </>
-            }
-            bangla={
-              <>
-                <Field name="nameBn" label="Name (Bangla)" maxLength={200} lang="bn" defaultValue={product.nameBn ?? ""} />
-                <Field name="descriptionBn" label="Description (Bangla)" multiline maxLength={5000} lang="bn" defaultValue={product.descriptionBn ?? ""} />
-                <Field name="fabricBn" label="Fabric (Bangla)" multiline maxLength={1000} lang="bn" defaultValue={product.fabricBn ?? ""} />
-                <Field name="careBn" label="Care instructions (Bangla)" multiline maxLength={1000} lang="bn" defaultValue={product.careBn ?? ""} />
-                <Field name="sizeGuidanceBn" label="Size or age guidance, optional (Bangla)" multiline maxLength={1000} lang="bn" defaultValue={product.sizeGuidanceBn ?? ""} />
-              </>
-            }
-          />
-          <Checkbox
-            name="fabricConfirmed"
-            label="I confirm the fabric statement above is accurate and backed by evidence. Changing the text needs a new confirmation."
-            defaultChecked={product.fabricConfirmedAt !== null}
-          />
-          <h3 className="border-t border-gray-200 pt-4 text-sm font-bold">Where it appears</h3>
-          <SelectField
-            name="categoryId"
-            label="Category"
-            defaultValue={product.categoryId ?? ""}
-            options={[{ value: "", label: "No category" }, ...categories.map((c) => ({ value: c.id, label: c.nameEn ?? c.nameBn ?? c.slug, lang: c.nameEn ? undefined : "bn" }))]}
-            hint="Categories are created under Categories."
-          />
-          <Checkbox name="featured" label="Featured (shown first in the storefront preview)" defaultChecked={product.featured} />
-        </ActionForm>
-        </UnsavedChangesGuard>
-        <Link href={back} className="of-btn of-btn-line of-btn-sm">
-          Cancel
-        </Link>
-      </Section>
-    </AdminShell>
+    <ProductWorkspace w={w} section="details" principal={principal} notice={noticeFor(done)}>
+      <SectionHeading title="Name and description" />
+      {product.status !== "draft" ? (
+        <NotEditable product={product} what="its text" />
+      ) : (
+        <SectionForm key={product.version} action={updateDetailsAction} idempotencyKey={randomUUID()} hidden={{ productId: product.id, version: String(product.version) }}>
+          <Surface aria-label="Product text" className="space-y-5 p-5">
+            <BilingualPair name="name" label="Name" max={200} values={values} />
+            <BilingualPair name="description" label="Description" max={5000} multiline rows={5} values={values} />
+            <BilingualPair name="sizeGuidance" label="Size or age guidance (optional)" max={1000} multiline rows={2} values={values} />
+          </Surface>
+          <Surface aria-label="Where it appears" className="grid items-start gap-x-6 gap-y-4 p-5 md:grid-cols-2">
+            <CategoryPicker defaultValue={product.categoryId ?? ""} options={categories.map((c) => ({ id: c.id, label: c.nameEn ?? c.nameBn ?? c.slug, bangla: !c.nameEn && Boolean(c.nameBn) }))} canCreate />
+            <div className="space-y-1.5 text-sm">
+              <p className="font-semibold">Web address</p>
+              <p className="flex min-h-11 items-center font-mono text-[0.8125rem] break-all lg:min-h-9" data-testid="slug">
+                /{product.slug}
+              </p>
+              <p className="text-[0.8125rem] text-muted-foreground">Fixed when the product was created.</p>
+            </div>
+            <div className="md:col-span-2">
+              <Checkbox name="featured" label="Featured (shown first in the shop)" defaultChecked={product.featured} />
+            </div>
+          </Surface>
+        </SectionForm>
+      )}
+    </ProductWorkspace>
   );
 }

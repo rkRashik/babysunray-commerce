@@ -39,7 +39,7 @@ export async function replaceMeasurementsAction(_: FormState, form: FormData): P
   } catch (error) {
     return formError(error, form);
   }
-  redirect(`/admin/products/${productId}?done=measurements-saved`);
+  redirect(`/admin/products/${productId}/measurements?done=measurements-saved`);
 }
 
 export async function createCategoryAction(_: FormState, form: FormData): Promise<FormState> {
@@ -50,6 +50,20 @@ export async function createCategoryAction(_: FormState, form: FormData): Promis
     return formError(error, form);
   }
   redirect("/admin/categories?done=category-created");
+}
+
+/**
+ * Creates a category from a product's edit page and answers with it instead of leaving the page, so the product's
+ * unsaved edits stay in their form. Same permission, validation and idempotency as the Categories page.
+ */
+export async function createCategoryInlineAction(form: FormData): Promise<{ category?: { id: string; label: string; bangla: boolean }; error?: string }> {
+  const principal = await requireAdmin("catalog:write");
+  try {
+    const { value } = await createCategoryOnce(getDb(), principal, text(form, "idempotencyKey"), { slug: text(form, "slug"), nameEn: optional(form, "nameEn"), nameBn: optional(form, "nameBn") });
+    return { category: { id: value.id, label: value.nameEn ?? value.nameBn ?? value.slug, bangla: !value.nameEn && Boolean(value.nameBn) } };
+  } catch (error) {
+    return { error: formError(error, form).error };
+  }
 }
 
 export async function updateCategoryAction(_: FormState, form: FormData): Promise<FormState> {
@@ -67,14 +81,13 @@ export async function updateCategoryAction(_: FormState, form: FormData): Promis
   redirect("/admin/categories?done=category-updated");
 }
 
-const photosPage = (productId: string, done: string) => `/admin/products/${productId}/photos?done=${done}`;
+// The photo actions answer in place, so the gallery keeps its focus and its open panel; the gallery then reads the page again.
 
 export async function describePhotoAction(_: FormState, form: FormData): Promise<FormState> {
   const principal = await requireAdmin("catalog:write");
-  const productId = text(form, "productId");
   try {
     await describePhotoOnce(getDb(), principal, text(form, "idempotencyKey"), {
-      productId,
+      productId: text(form, "productId"),
       mediaId: text(form, "mediaId"),
       expectedVersion: wholeNumber(text(form, "version"), "Version"),
       altEn: optional(form, "altEn"),
@@ -83,33 +96,31 @@ export async function describePhotoAction(_: FormState, form: FormData): Promise
   } catch (error) {
     return formError(error, form);
   }
-  redirect(photosPage(productId, "photo-described"));
+  return {};
 }
 
-export async function movePhotoAction(_: FormState, form: FormData): Promise<FormState> {
+export async function movePhotoAction(form: FormData): Promise<{ error?: string }> {
   const principal = await requireAdmin("catalog:write");
-  const productId = text(form, "productId");
   const direction = text(form, "direction");
   try {
     if (direction !== "up" && direction !== "down" && direction !== "first") throw new DomainError("INVALID_INPUT", "Choose where to move the photo.");
-    await movePhotoOnce(getDb(), principal, text(form, "idempotencyKey"), { productId, mediaId: text(form, "mediaId"), expectedVersion: wholeNumber(text(form, "version"), "Version"), direction });
+    await movePhotoOnce(getDb(), principal, text(form, "idempotencyKey"), { productId: text(form, "productId"), mediaId: text(form, "mediaId"), expectedVersion: wholeNumber(text(form, "version"), "Version"), direction });
   } catch (error) {
-    return formError(error, form);
+    return { error: formError(error, form).error };
   }
-  redirect(photosPage(productId, "photo-moved"));
+  return {};
 }
 
 /** Removing a photo deletes its stored file, so the form must carry an explicit tick as well as the dialog. */
 export async function removePhotoAction(_: FormState, form: FormData): Promise<FormState> {
   const principal = await requireAdmin("catalog:write");
-  const productId = text(form, "productId");
   try {
     if (text(form, "confirmRemove") !== "on") throw new DomainError("INVALID_INPUT", "Tick the box to confirm that this photo and its stored file should be removed.");
-    await removePhotoOnce(getDb(), principal, text(form, "idempotencyKey"), { productId, mediaId: text(form, "mediaId"), expectedVersion: wholeNumber(text(form, "version"), "Version") });
+    await removePhotoOnce(getDb(), principal, text(form, "idempotencyKey"), { productId: text(form, "productId"), mediaId: text(form, "mediaId"), expectedVersion: wholeNumber(text(form, "version"), "Version") });
   } catch (error) {
     return formError(error, form);
   }
-  redirect(photosPage(productId, "photo-removed"));
+  return {};
 }
 
 /** Deletes photo files no record uses (older than an hour), after an explicit tick. Never automatic. */

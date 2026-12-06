@@ -119,7 +119,12 @@ describe("order queue counts", () => {
       `select count(*) from orders o where o.order_status = 'verification_expired' or (o.order_status = 'pending_verification' and o.verification_expires_at <= now()) or exists (select 1 from cancellation_requests c where c.order_id = o.id and c.status = 'open')
          or exists (select 1 from advance_payments a where a.order_id = o.id and a.status = 'submitted')
          or ((o.order_status = 'cancelled' or (o.order_status = 'confirmed' and o.fulfilment_status = 'rto_received'))
-             and o.advance_received_paisa - o.advance_refunded_paisa > 0 and o.cod_collected_paisa + o.advance_received_paisa - o.refunded_paisa - o.advance_refunded_paisa > 0)`,
+             and o.advance_received_paisa - o.advance_refunded_paisa > 0 and o.cod_collected_paisa + o.advance_received_paisa - o.refunded_paisa - o.advance_refunded_paisa > 0)
+         or (o.order_status = 'closed' and o.fulfilment_status = 'delivered' and o.total_paisa - o.cod_collected_paisa - o.advance_received_paisa > 0)
+         or (o.order_status in ('confirmed', 'closed') and o.fulfilment_status = 'delivered' and o.total_paisa - o.cod_collected_paisa - o.advance_received_paisa > 0
+             and exists (select 1 from returns r where r.order_id = o.id and r.kind = 'return' and r.status = 'completed')
+             and not exists (select 1 from order_items i where i.order_id = o.id and i.quantity > (select coalesce(sum(ri.quantity), 0) from return_items ri join returns r2 on r2.id = ri.return_id
+               where ri.order_item_id = i.id and r2.kind = 'return' and r2.status = 'completed')))`,
     );
     expect(counts.attention).toBe(attention);
   });

@@ -744,10 +744,18 @@ describe("product search (GET /products?q=)", () => {
 
   it("finds products by English or Bangla name, slug and SKU, case-insensitively", async () => {
     const { product, variant } = await createTestVariant(db, "wsearch");
+    // Every page of matches, oldest first: other test files leave products with the same names (about 60 today), so the
+    // test must not assume this one is among the first 100.
     for (const q of ["test romper", "TEST ROMPER", "পরীক্ষামূলক", product.slug.toUpperCase(), variant.sku.toLowerCase()]) {
-      const { status, body } = await search({ q, limit: "100" });
-      expect(status, q).toBe(200);
-      expect(body.data.map((p: { id: string }) => p.id), q).toContain(product.id);
+      const ids: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const { status, body } = await search({ q, limit: "100", ...(cursor ? { cursor } : {}) });
+        expect(status, q).toBe(200);
+        ids.push(...body.data.map((p: { id: string }) => p.id));
+        cursor = body.page.nextCursor;
+      } while (cursor);
+      expect(ids, q).toContain(product.id);
     }
   });
 

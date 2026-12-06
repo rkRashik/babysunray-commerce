@@ -7,6 +7,7 @@ import { MAX_STOCK_QUANTITY } from "../../src/modules/inventory/rules";
 import {
   adjustStock,
   getStockLevel,
+  getStockLevels,
   listStockMovements,
   receiveStock,
 } from "../../src/modules/inventory/service";
@@ -33,6 +34,18 @@ async function movementCount(variantId: string): Promise<number> {
   const { rows } = await pool.query("select count(*)::int as n from stock_movements where variant_id = $1", [variantId]);
   return rows[0].n;
 }
+
+describe("stock levels of several variants", () => {
+  it("reads each variant's level in one query and agrees with the single read", async () => {
+    const a = await newSku();
+    const b = await newSku();
+    await receiveStock(db, { sku: a.sku, quantity: 5, actor: TEST_ACTOR });
+    const levels = await getStockLevels(db, [a.variantId, b.variantId]);
+    expect(levels.get(a.variantId)).toEqual(await getStockLevel(db, a.sku));
+    expect(levels.get(b.variantId)).toMatchObject({ onHand: 0, reserved: 0, available: 0 });
+    expect((await getStockLevels(db, [])).size).toBe(0);
+  });
+});
 
 describe("stock receipts", () => {
   it("adds stock and records the receipt with its actor", async () => {

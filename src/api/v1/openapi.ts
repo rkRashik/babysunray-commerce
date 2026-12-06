@@ -8,7 +8,7 @@ import { apiRegistry, PROBLEM_CODES, type ProblemCode } from "./schemas";
 // parameters are written out below. tests/db/api*.integration.test.ts check real responses against this
 // document, and tests/api/openapi.test.ts validates it against the OpenAPI 3.1 schema.
 
-export const API_VERSION = "1.7.0";
+export const API_VERSION = "1.8.0";
 
 const ref = (id: string) => ({ $ref: `#/components/schemas/${id}` });
 
@@ -140,12 +140,12 @@ function orderPaths() {
       get: read("GET, POST", {
         operationId: "listOrders",
         summary: "List orders, newest first",
-        description: "Requires `orders:read`. Contact details are returned to the Owner but cannot be searched, so they never travel in a URL.",
+        description: "Requires `orders:read`. Contact details are returned to roles that handle orders but cannot be searched, so they never travel in a URL.",
         parameters: [
           limitParameter,
           cursorParameter,
           { name: "status", in: "query", required: false, schema: { type: "string", enum: ["pending_verification", "verification_expired", "confirmed", "cancelled", "closed"] } },
-          { name: "attention", in: "query", required: false, description: "`true`: only orders past their verification deadline, expired, or with an open cancellation request.", schema: { type: "string", enum: ["true"] } },
+          { name: "attention", in: "query", required: false, description: "`true`: only orders past their verification deadline, expired, or with an open cancellation request; with `finance:read` also a payment reference to verify, an advance refund due, or closed with money still to collect.", schema: { type: "string", enum: ["true"] } },
           { name: "number", in: "query", required: false, description: "Order reference, e.g. ORD-000042 or 42.", schema: { type: "string", minLength: 1, maxLength: 20 } },
         ],
         responses: { "200": ok("A page of orders.", "OrderList") },
@@ -166,7 +166,7 @@ function orderPaths() {
       get: read("GET", {
         operationId: "getOrder",
         summary: "Get an order with its items, holds, history and money",
-        description: "Requires `orders:read`.",
+        description: "Requires `orders:read`. Collected, settled, deducted, refunded and verified amounts, payment records and costs are returned only with `finance:read` (the Owner); the amount still due is returned to every order role. Every endpoint that answers with an order follows the same rule.",
         parameters: [orderId],
         responses: { "200": ok("The order.", "OrderResponse"), "404": problemResponse("No order has this id.", ["ORDER_NOT_FOUND"]) },
       }),
@@ -449,7 +449,7 @@ export function buildOpenApiDocument(serverUrl?: string) {
         post: write({
           operationId: "createVariant",
           summary: "Add a variant (SKU) to a product",
-          description: "The SKU is stored uppercase and must be unique; its stock balance starts at zero. Only a draft product gets new variants (409 PRODUCT_NOT_EDITABLE otherwise).",
+          description: "The SKU is stored uppercase and must be unique; its stock balance starts at zero. Only a draft product gets new variants (409 PRODUCT_NOT_EDITABLE otherwise). A colour that reads as a price (such as 850 or ৳ 850) is refused (400 INVALID_INPUT).",
           permission: "catalog:write",
           parameters: [uuidParameter("productId")],
           request: { schemaId: "CreateVariantRequest", required: true },
@@ -480,7 +480,7 @@ export function buildOpenApiDocument(serverUrl?: string) {
           description:
             "Partial update of an active variant of a draft product: a field left out keeps its value; size and colour can be cleared with null or \"\". " +
             "Send the `version` you last read (from the product); a stale one gets 409 VERSION_CONFLICT and nothing is saved. " +
-            "Inactive variants and variants of archived products cannot be edited (409 VARIANT_NOT_EDITABLE). SKU, id, status and stock never change here.",
+            "Inactive variants and variants of archived products cannot be edited (409 VARIANT_NOT_EDITABLE). SKU, id, status and stock never change here. A colour that reads as a price (such as 850 or ৳ 850) is refused (400 INVALID_INPUT).",
           permission: "catalog:write",
           parameters: [uuidParameter("variantId")],
           request: { schemaId: "UpdateVariantRequest", required: true },

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, E2E_OWNER, signIn, testDatabase, uniqueName } from "./support";
+import { clearSignInLimits, fillNewProduct, E2E_OWNER, signIn, testDatabase, uniqueName, signOutFromMenu } from "./support";
 
 // Sign-in, sign-out and access control in a real browser, against the real Better Auth handler and PostgreSQL.
 
@@ -41,7 +41,7 @@ test("the Owner signs in with an HttpOnly session cookie and no token in page st
 test("signing out ends the session on the server, and the old cookie no longer opens Admin", async ({ page, context, browser }) => {
   await signIn(page);
   const cookies = await context.cookies();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/admin\/login$/);
@@ -55,10 +55,10 @@ test("signing out ends the session on the server, and the old cookie no longer o
   await replay.close();
 });
 
-test("a signed-in Owner who opens the sign-in page goes to the products", async ({ page }) => {
+test("a signed-in Owner who opens the sign-in page goes to the dashboard", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/login");
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin\/dashboard$/);
 });
 
 test("repeated wrong passwords hit the sign-in rate limit with a clear message", async ({ page }) => {

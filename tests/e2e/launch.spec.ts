@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, seedStorefrontProduct, signIn, testDatabase } from "./support";
+import { clearSignInLimits, seedStorefrontProduct, signIn, testDatabase, openSection } from "./support";
 
 // Launch preparation in a real browser (Gate H.26): the readiness page, private policy drafts and the product
 // review queue. All Owner-only; nothing here may publish anything or open checkout. Fictional data only.
@@ -82,6 +82,17 @@ test("policy drafts: unsaved state, plain-text markup, a stale tab, review only 
   await expect(page.getByTestId("check-policy_delivery")).toContainText("Requires founder approval");
   await expect(page.getByTestId("check-checkout_disabled")).toContainText("Ready");
   await expect(page.getByTestId("check-integrity")).toContainText("Ready");
+  // The founder's decisions are listed together after the blockers, each linking to its check.
+  await expect(page.getByTestId("founder-decisions").getByRole("link", { name: (await page.getByTestId("check-policy_delivery").locator("p").first().textContent())! })).toHaveAttribute("href", "#check-policy_delivery");
+  // A section asking for work or a decision is open; one with nothing to do or decide starts folded, its checks one press away.
+  for (const section of await page.locator("details[data-testid^=section-]").all()) {
+    const asks = (await section.locator("summary").textContent())!.match(/incomplete|requires founder approval/) !== null;
+    expect(await section.evaluate((d) => (d as HTMLDetailsElement).open), (await section.getAttribute("data-testid"))!).toBe(asks);
+    if (!asks) {
+      await section.locator("summary").click();
+      await expect(section.locator("li").first()).toBeVisible();
+    }
+  }
   await expectNoAxeViolations(page);
 });
 
@@ -94,7 +105,8 @@ test("product reviews: the queue, a review on the product page, outdated after a
   await expect(row.getByRole("link", { name: "Customer preview" })).toHaveAttribute("href", `/admin/storefront-preview/en/products/${product.slug}`);
   await expectNoAxeViolations(page);
 
-  await row.getByRole("link", { name: product.nameEn }).click();
+  await row.getByRole("link", { name: product.nameEn, exact: true }).click();
+  await openSection(page, "Review and publish");
   await expect(page.getByTestId("review-state")).toHaveText("Not reviewed yet.");
   await page.getByRole("button", { name: "Mark the current content as reviewed" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review recorded" })).toBeVisible();

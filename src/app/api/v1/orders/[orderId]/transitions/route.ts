@@ -1,5 +1,6 @@
 import { apiPost, methodNotAllowed, parsePath } from "@/api/v1/http";
 import { orderPath, toOrderDto, transitionRequest } from "@/api/v1/order-schemas";
+import { orderView } from "@/modules/orders/access";
 import {
   cancelOrderOnce,
   closeOrderOnce,
@@ -32,7 +33,7 @@ export const POST = apiPost<{ orderId: string }, typeof transitionRequest>(
   async ({ params, body, idempotencyKey, db, principal }) => {
     const { orderId } = parsePath(params, orderPath);
     const { value, replayed } = await OPERATIONS[body.action](db, principal, idempotencyKey, { orderId, expectedVersion: body.version });
-    return { value: toOrderDto(value), replayed };
+    return { value: toOrderDto(orderView(principal, value)), replayed };
   },
 );
 

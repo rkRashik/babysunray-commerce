@@ -129,8 +129,10 @@ test("delivery charges are text until changed; the folded Settings group opens w
   await page.goto("/admin/dashboard");
   const nav = page.getByRole("navigation", { name: "Admin" });
   await expect(nav.getByRole("link", { name: "Delivery charges" })).toBeHidden();
-  await nav.locator("summary").filter({ hasText: /^Settings$/ }).focus();
+  await expect(nav.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-expanded", "false");
+  await nav.getByRole("button", { name: "Settings" }).focus();
   await page.keyboard.press("Enter");
+  await expect(nav.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-expanded", "true");
   await nav.getByRole("link", { name: "Delivery charges" }).click();
   // On a settings page its group is open and the page is marked current.
   await expect(nav.getByRole("link", { name: "Delivery charges" })).toHaveAttribute("aria-current", "page");
@@ -166,6 +168,8 @@ test("the changed pages work with the keyboard, pass axe, and fit a phone with 4
 
   // Product photos and catalogue import use the same file picker.
   await page.goto(`/admin/products/${id}/photos`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Add the main photo" }).click();
   await expectKeyboardFilePicker(page, /^Photo \(required\)$/);
   await expectNoAxeViolations(page);
   await page.goto("/admin/import");
@@ -227,4 +231,36 @@ test("social links are optional, validated, saved with the store and shown in th
   await expect(page.getByRole("status").first()).toHaveText("Social links saved.");
   await page.goto("/admin/storefront-preview/en");
   await expect(page.locator("[data-channel=facebook], [data-channel=instagram]")).toHaveCount(0);
+});
+
+test("the settings overview lists every setting with its state, and each settings page shares one side list", async ({ page }) => {
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  for (const key of ["store", "delivery", "payments", "publication", "staff", "security", "media"]) await expect(page.getByTestId(`setting-${key}`)).toBeVisible();
+  await expect(page.getByTestId("setting-payments")).toContainText("Cash on delivery");
+  await page.getByTestId("setting-delivery").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery charges" })).toBeVisible();
+  const list = page.getByRole("navigation", { name: "Settings" });
+  await expect(list.getByRole("link", { name: "Delivery charges" })).toHaveAttribute("aria-current", "page");
+  await list.getByRole("link", { name: "All settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/settings$/);
+  await expectNoAxeViolations(page);
+  // On a phone the list is one button naming the setting shown; it unfolds every setting, none hidden off screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/settings/security");
+  const menu = page.getByTestId("settings-menu");
+  await expect(menu.locator("summary")).toContainText("Settings: Account security");
+  await menu.locator("summary").click();
+  for (const name of ["All settings", "Store details", "Delivery charges", "Payment methods", "Publication requirements", "Staff & access", "Account security", "Photo storage"]) await expect(list.getByRole("link", { name })).toBeInViewport({ ratio: 1 });
+  await list.getByRole("link", { name: "Payment methods" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Payment methods" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // Staff & access: each role's name and line first, its full lists one press away.
+  await page.goto("/admin/staff");
+  const roles = page.getByRole("list", { name: "Roles" });
+  await expect(roles.getByText("Handles customer orders.")).toBeVisible();
+  await expect(roles.getByRole("list", { name: "Orders Staff can", exact: true })).toBeHidden();
+  await roles.getByRole("listitem").filter({ hasText: "Handles customer orders." }).getByText("What it can and cannot do").click();
+  await expect(roles.getByRole("list", { name: "Orders Staff can", exact: true })).toBeVisible();
+  await expectNoAxeViolations(page);
 });

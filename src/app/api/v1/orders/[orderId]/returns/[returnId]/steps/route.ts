@@ -1,5 +1,6 @@
 import { apiPost, methodNotAllowed, parsePath } from "@/api/v1/http";
 import { returnPath, returnStepRequest, toOrderDto } from "@/api/v1/order-schemas";
+import { orderView } from "@/modules/orders/access";
 import { returnStepOnce } from "@/modules/orders/operations";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export const POST = apiPost<{ orderId: string; returnId: string }, typeof return
     const { orderId, returnId } = parsePath(params, returnPath);
     const { version, ...step } = body;
     const { value, replayed } = await returnStepOnce(db, principal, idempotencyKey, { orderId, returnId, expectedVersion: version, ...step });
-    return { value: toOrderDto(value), replayed };
+    return { value: toOrderDto(orderView(principal, value)), replayed };
   },
 );
 

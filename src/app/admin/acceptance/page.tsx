@@ -59,6 +59,7 @@ export default async function AcceptancePage({
   return (
     <AdminShell
       title="Shop acceptance"
+      description="Try the real shop yourself on the test database before it opens: place orders as a customer would."
       current="acceptance"
       notice={noticeFor(done)}
     >

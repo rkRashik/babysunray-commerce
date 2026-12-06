@@ -15,7 +15,7 @@ export const READINESS_ITEMS = [
   { id: "name", basis: "approved", source: "S-1", label: "Product name in English and Bangla" },
   { id: "description", basis: "approved", source: "S-1", label: "Description in English and Bangla" },
   { id: "variant", basis: "approved", source: "I-9, I-10", label: "At least one active SKU with a price" },
-  { id: "measurements", basis: "pending", source: "I-6, S-6", label: "Measurements in cm for every size on sale" },
+  { id: "measurements", basis: "pending", source: "I-6, S-6", label: "Measurements in cm for every active size" },
   { id: "fabric", basis: "pending", source: "I-6, S-6, S-11", label: "Fabric statement in English and Bangla, confirmed by you" },
   { id: "care", basis: "pending", source: "S-6", label: "Care instructions in English and Bangla" },
   { id: "sizes", basis: "recommended", source: "engineering", label: "Every active SKU has a size" },
@@ -75,7 +75,7 @@ export function evaluateReadiness(p: ReadinessInput): ReadinessItem[] {
       id: "measurements",
       basis: "pending",
       source: "I-6, S-6",
-      label: "Measurements in cm for every size on sale",
+      label: "Measurements in cm for every active size",
       met: sizes.length > 0 && unmeasured.length === 0,
       detail:
         sizes.length === 0 ? "No active SKU has a size yet." : unmeasured.length ? `No measurements for: ${unmeasured.join(", ")}.` : `All ${sizes.length} size(s) measured.`,

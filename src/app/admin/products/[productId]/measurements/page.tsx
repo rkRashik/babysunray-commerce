@@ -1,89 +1,59 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { formatCentimetres, MEASUREMENT_POINTS } from "@/modules/catalogue/content";
-import { getProductWithVariants } from "@/modules/catalogue/service";
-import { DomainError } from "@/modules/domain-error";
-import { ActionForm, CellInput } from "../../../_components/action-form";
-import { AdminShell, Section, productTitle } from "../../../_components/shell";
+import { usualMeasurementPoints } from "@/modules/catalogue/service";
+import { noticeFor } from "../../../_components/shell";
 import { replaceMeasurementsAction } from "../../../content-actions";
 import { MEASUREMENT_LABELS } from "../../../_lib/labels";
 import { requireAdmin } from "../../../_lib/session";
+import { NotEditable } from "../../_components/not-editable";
+import { ProductWorkspace, SectionHeading, Surface } from "../../_components/product-workspace";
+import { SectionForm } from "../../_components/section-form";
+import { SizeChartEditor } from "../../_components/size-chart-editor";
+import { loadProduct, sectionHref } from "../../_lib/workspace";
 
-export const metadata = { title: "Size chart · Admin" };
+export const metadata = { title: "Size chart · Product · Admin" };
+
+type Props = { params: Promise<{ productId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 // The size chart: one row per size on the product's active SKUs (and any size already measured), one column per
 // measuring point, in centimetres with at most one decimal. Saving replaces the whole chart; an empty cell has no
 // value. Stored exactly as whole millimetres.
-export default async function MeasurementsPage({ params }: { params: Promise<{ productId: string }> }) {
-  await requireAdmin("catalog:read", "catalog:write");
+export default async function MeasurementsPage({ params, searchParams }: Props) {
+  const principal = await requireAdmin("catalog:read", "catalog:write", "stock:read");
   const { productId } = await params;
-  const product = await getProductWithVariants(getDb(), productId).catch((error: unknown) => {
-    if (error instanceof DomainError && (error.code === "PRODUCT_NOT_FOUND" || error.code === "INVALID_INPUT")) notFound();
-    throw error;
-  });
-  const { title, lang } = productTitle(product);
-  const back = `/admin/products/${product.id}`;
-  const crumbs = [
-    { href: "/admin", label: "Products" },
-    { href: back, label: title, lang },
-  ];
+  const w = await loadProduct(productId);
+  const { product } = w;
+  const [{ done }, usual] = await Promise.all([searchParams, product.measurements.length ? ([] as string[]) : usualMeasurementPoints(getDb(), product.categoryId)]);
   const sizes = [...new Set([...product.variants.filter((v) => v.status === "active" && v.size).map((v) => v.size as string), ...product.measurements.map((m) => m.size)])];
-  const value = (size: string, point: string) => {
-    const m = product.measurements.find((x) => x.size === size && x.point === point);
-    return m ? formatCentimetres(m.valueMm) : "";
-  };
 
   return (
-    <AdminShell title="Size chart" breadcrumbs={crumbs}>
-      <Section title="Measurements in centimetres">
-        {product.status !== "draft" ? (
-          <p className="text-sm text-gray-700">This product is archived, so its size chart cannot be changed.</p>
-        ) : sizes.length === 0 ? (
-          <p className="text-sm text-gray-700">
-            No active SKU has a size yet. Give each variant a size first (<Link href={back} className="underline">back to the product</Link>).
-          </p>
-        ) : (
-          <ActionForm
-            action={replaceMeasurementsAction}
-            idempotencyKey={randomUUID()}
-            hidden={{ productId: product.id, version: String(product.version), rows: String(sizes.length), ...Object.fromEntries(sizes.map((s, i) => [`size${i}`, s])) }}
-            submitLabel="Save size chart"
-          >
-            <p className="text-sm text-gray-700">
-              Centimetres, for example 42 or 42.5. Leave a cell empty when a measurement does not apply. Measure the same way for every size and say how in the size guidance.
-            </p>
-            <div className="overflow-x-auto">
-              <table className="text-left text-sm">
-                <thead className="text-gray-600">
-                  <tr>
-                    <th scope="col" className="py-2 pr-3">Size</th>
-                    {MEASUREMENT_POINTS.map((p) => (
-                      <th key={p} scope="col" className="py-2 pr-3">{MEASUREMENT_LABELS[p]}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sizes.map((size, i) => (
-                    <tr key={size}>
-                      <th scope="row" className="py-1 pr-3 font-normal">{size}</th>
-                      {MEASUREMENT_POINTS.map((p) => (
-                        <td key={p} className="py-1 pr-3">
-                          <CellInput name={`m${i}${p}`} label={`${MEASUREMENT_LABELS[p]} (cm), size ${size}`} defaultValue={value(size, p)} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </ActionForm>
-        )}
-        <Link href={back} className="inline-block text-sm underline">
-          Back to the product
-        </Link>
-      </Section>
-    </AdminShell>
+    <ProductWorkspace w={w} section="sizechart" principal={principal} notice={noticeFor(done)}>
+      <SectionHeading title="Size chart" note="Centimetres, for example 42 or 42.5. Empty fields are not shown." />
+      {product.status !== "draft" ? (
+        <NotEditable product={product} what="its size chart" />
+      ) : sizes.length === 0 ? (
+        <Surface aria-label="Measurements in centimetres" className="px-5 py-6 text-sm">
+          Each size gets a row here. Add sizes first in{" "}
+          <Link href={sectionHref(product.id, "variants")} className="font-semibold underline">
+            Sizes and stock
+          </Link>
+          .
+        </Surface>
+      ) : (
+        // A new size adds a row without a new product version, so the rows are part of the key.
+        <SectionForm
+          key={`${product.version}:${sizes.join("|")}`}
+          action={replaceMeasurementsAction}
+          idempotencyKey={randomUUID()}
+          hidden={{ productId: product.id, version: String(product.version), rows: String(sizes.length), ...Object.fromEntries(sizes.map((s, i) => [`size${i}`, s])) }}
+        >
+          <Surface aria-label="Measurements in centimetres" className="p-5">
+            <SizeChartEditor sizes={sizes} points={MEASUREMENT_POINTS} start={MEASUREMENT_POINTS.filter((p) => usual.includes(p))} labels={MEASUREMENT_LABELS} values={Object.fromEntries(product.measurements.map((m) => [`${m.size}|${m.point}`, formatCentimetres(m.valueMm)]))} />
+          </Surface>
+        </SectionForm>
+      )}
+    </ProductWorkspace>
   );
 }

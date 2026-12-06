@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dhakaDayStart, parseDateRange, rangeInstants } from "../../src/modules/reports/dates";
-import { parseLowStockThreshold } from "../../src/modules/reports/dashboard";
+import { dhakaDayStart, lastDays, parseDateRange, previousRange, rangeInstants } from "../../src/modules/reports/dates";
 
 // Report date ranges: Dhaka calendar dates, both inclusive, as a half-open UTC interval.
 
@@ -25,6 +24,26 @@ describe("parseDateRange", () => {
   });
 });
 
+describe("previousRange", () => {
+  it("is as many days, ending the day before, over a month, a year and a leap day", () => {
+    expect(previousRange({ from: "2026-12-01", to: "2026-12-01" })).toEqual({ from: "2026-11-30", to: "2026-11-30" });
+    expect(previousRange({ from: "2026-01-01", to: "2026-01-07" })).toEqual({ from: "2025-12-25", to: "2025-12-31" });
+    expect(previousRange({ from: "2028-03-01", to: "2028-03-30" })).toEqual({ from: "2028-01-31", to: "2028-02-29" });
+  });
+});
+
+describe("lastDays (dashboard ranges)", () => {
+  it("counts back from today, inclusive, across a month end", () => {
+    expect(lastDays(1, "2026-11-23")).toEqual({ from: "2026-11-23", to: "2026-11-23" });
+    expect(lastDays(7, "2026-11-23")).toEqual({ from: "2026-11-17", to: "2026-11-23" });
+    expect(lastDays(30, "2026-03-01")).toEqual({ from: "2026-01-31", to: "2026-03-01" });
+  });
+  it("refuses a range that is empty or too long", () => {
+    expect(() => lastDays(0, "2026-11-23")).toThrow();
+    expect(() => lastDays(367, "2026-11-23")).toThrow();
+  });
+});
+
 describe("Dhaka day boundaries", () => {
   it("starts a Dhaka day at 18:00 UTC of the previous day", () => {
     expect(dhakaDayStart("2026-11-15").toISOString()).toBe("2026-11-14T18:00:00.000Z");
@@ -43,16 +62,5 @@ describe("Dhaka day boundaries", () => {
 
   it("handles a leap day", () => {
     expect(rangeInstants({ from: "2028-02-29", to: "2028-02-29" }).end.toISOString()).toBe("2028-02-29T18:00:00.000Z");
-  });
-});
-
-describe("low-stock threshold (Owner-chosen, view only)", () => {
-  it("is empty by default and accepts whole numbers", () => {
-    expect(parseLowStockThreshold(undefined)).toBeNull();
-    expect(parseLowStockThreshold("")).toBeNull();
-    expect(parseLowStockThreshold("5")).toBe(5);
-  });
-  it.each(["0", "-1", "2.5", "abc", "1000000"])("refuses %s", (raw) => {
-    expect(() => parseLowStockThreshold(raw)).toThrow();
   });
 });

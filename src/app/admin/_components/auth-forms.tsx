@@ -1,6 +1,5 @@
 "use client";
 
-import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { forgetOrderSearchAction } from "../orders/actions";
@@ -31,7 +30,8 @@ export function SignInForm() {
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
       });
       if (response.ok) {
-        router.replace("/admin");
+        // Every role lands on its own dashboard (the page shows each role only what it may see).
+        router.replace("/admin/dashboard");
         router.refresh();
         return;
       }
@@ -73,7 +73,8 @@ export function SignInForm() {
   );
 }
 
-export function SignOutButton({ dark = false }: { dark?: boolean }) {
+/** Signs out through Better Auth, forgets this browser's order search, and goes to the sign-in page. */
+export function useSignOut() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   async function signOut() {
@@ -88,17 +89,5 @@ export function SignOutButton({ dark = false }: { dark?: boolean }) {
       router.refresh();
     }
   }
-  return (
-    <button
-      type="button"
-      onClick={signOut}
-      disabled={pending}
-      title={dark ? "Sign out" : undefined}
-      className={`of-btn min-h-10 px-3.5 text-sm ${dark ? "lg:w-10 lg:px-0 " : ""}${dark ? "text-[#eadfcf] shadow-[inset_0_0_0_1.5px_rgb(234_223_207/0.35)] hover:bg-of-night-2 hover:text-white focus-visible:outline-sf-sun-glow" : "of-btn-line"}`}
-    >
-      {dark ? <LogOut aria-hidden="true" size={17} strokeWidth={1.9} className="hidden lg:block" /> : null}
-      {/* In the desktop sidebar the icon stands for the words, which stay for screen readers. */}
-      <span className={dark ? "lg:sr-only" : undefined}>{pending ? "Signing out…" : "Sign out"}</span>
-    </button>
-  );
+  return { signOut, pending };
 }

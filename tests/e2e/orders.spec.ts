@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, submitAndWait, testDatabase, openPanel } from "./support";
+import { clearSignInLimits, ensureZones, expectLabelledFields, seedSku, signIn, submitAndWait, testDatabase, openPanel, acceptConfirmations, signOutFromMenu } from "./support";
 
 // The Owner's order work and the customer's tracking page in a real browser, against the real server, Better
 // Auth and PostgreSQL. Fictional customers and SKUs only.
@@ -9,14 +9,14 @@ test.beforeAll(ensureZones);
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await signIn(page);
 });
 
 async function configureZones(page: Page) {
   // Settings is a folded sidebar group: open it first.
   const nav = page.getByRole("navigation", { name: "Admin" });
-  await nav.locator("summary").filter({ hasText: /^Settings$/ }).click();
+  await nav.getByRole("button", { name: "Settings" }).click();
   await nav.getByRole("link", { name: "Delivery charges" }).click();
   for (const zone of ["Dhaka City", "Outside Dhaka"]) {
     const section = page.getByRole("region", { name: zone });
@@ -89,26 +89,26 @@ test("delivery charges, an assisted order, reservation, verification, packing, d
   await page.goto(orderUrl);
   await step(page, "Record delivery");
   await expect(dimension(page, "payment")).toHaveText("Nothing received");
-  const cod = page.getByRole("region", { name: "Cash on delivery" });
-  await openPanel(page, "Record a payment");
+  let cod = page.getByRole("region", { name: "Cash on delivery" });
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Courier collected").check();
   await cod.getByLabel("Amount (BDT)").fill("1060");
   await save(page, () => cod.getByRole("button", { name: "Record amount" }).click());
   await expect(dimension(page, "payment")).toHaveText("Collected, not fully settled");
   await expect(page.getByRole("region", { name: "Next step" })).not.toContainText("Close order");
-  await openPanel(page, "Record a payment");
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Settled to me").check();
   await cod.getByLabel("Amount (BDT)").fill("1000");
   await save(page, () => cod.getByRole("button", { name: "Record amount" }).click());
   await expect(page.getByTestId("cod")).toContainText("৳ 60");
-  await openPanel(page, "Record a payment");
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Settled to me").check();
   await cod.getByLabel("Amount (BDT)").fill("60");
   await save(page, () => cod.getByRole("button", { name: "Record amount" }).click());
   await expect(dimension(page, "payment")).toHaveText("Settled");
   // Settled, but delivered today: the order stays open until the 7-day return window has ended.
   await expect(page.getByRole("region", { name: "Next step" })).not.toContainText("Close order");
-  await expect(page.getByTestId("close-hint")).toContainText("Can be closed after");
+  await expect(page.getByTestId("close-hint")).toContainText("Can be closed once the 7-day return window ends on");
   const db = await testDatabase();
   try {
     await db.query("update orders set delivered_at = now() - interval '7 days 1 minute' where id = $1", [orderUrl.split("/").at(-1)]);
@@ -243,6 +243,13 @@ test("guest tracking: masked view, direct cancellation while pending, a request 
   await expect(request).toContainText("The customer asked to cancel");
   await request.getByRole("button", { name: "Approve: cancel the order" }).click();
   await expect(dimension(page, "order")).toHaveText("Cancelled");
+  // Cancelled: nothing is owed, on the page and on the printed document (the unpaid total is history, not a debt).
+  await expect(page.getByTestId("cod")).toContainText("Nothing is owed: the order was cancelled.");
+  await page.goto(`${confirmedUrl.replace("/admin/orders/", "/admin/print/orders/")}`);
+  await expect(page.getByTestId("print-to-collect")).toHaveText("৳ 0");
+  await expect(page.locator("tfoot")).toContainText("Nothing to collect: the order was cancelled");
+  await expect(page.locator("tfoot")).not.toContainText("Already paid");
+  await page.goto(confirmedUrl);
   expect(await stock(page, sku)).toMatchObject({ onHand: "4", reservation: "Reserved for orders: 0 · Available for new orders: 4" });
 
   // A revoked link shows the same generic message as any invalid one.
@@ -305,12 +312,17 @@ test("RTO: the returned parcel goes to inspection, and only a passed inspection 
   await expect(progress.locator("[data-done=true]")).toHaveCount(3);
   await step(page, "Receive returned parcel into inspection");
   await expect(page.getByTestId("inspection-status")).toHaveText("Awaiting inspection");
+  // Closing guidance says what this returned parcel really waits for: the inspection, never money to collect.
+  const hint = page.getByTestId("close-hint");
+  await expect(hint).toContainText("Nothing is owed for this returned parcel.");
+  await expect(hint).toContainText("2 returned pieces are inspected");
+  await expect(hint).not.toContainText("collect");
   await expect(progress.locator("[data-done=true]")).toHaveCount(4);
   await expect(progress.locator("[aria-current=step]")).toContainText("Closed (next)");
   expect(await stock(page, sku)).toMatchObject({ onHand: "0" });
   await page.goto(orderUrl);
-  const cod = page.getByRole("region", { name: "Cash on delivery" });
-  await openPanel(page, "Record the RTO charge");
+  let cod = page.getByRole("region", { name: "Cash on delivery" });
+  cod = await openPanel(page, "Record the RTO charge");
   await cod.getByLabel("RTO charge billed by the courier (BDT)").fill("50");
   await save(page, () => cod.getByRole("button", { name: "Save RTO charge" }).click());
   await expect(page.getByTestId("cod")).toContainText("৳ 50");
@@ -318,6 +330,9 @@ test("RTO: the returned parcel goes to inspection, and only a passed inspection 
   await inspection.getByLabel("Inspection note").fill("Sealed, tags on");
   await inspection.getByRole("button", { name: "Passed: back to stock" }).click();
   await expect(page.getByTestId("inspection-status")).toHaveText("Passed: back in stock");
+  // Inspected, nothing owed, nothing collected: the order can be closed.
+  await expect(page.getByRole("region", { name: "Next step" }).getByRole("button", { name: "Close order" })).toBeVisible();
+  await expect(page.getByTestId("close-hint")).toHaveCount(0);
   expect(await stock(page, sku)).toMatchObject({ onHand: "2" });
   await expect(page.getByRole("table")).toContainText("Returned to stock");
 });
@@ -348,7 +363,7 @@ test("the order list finds an order by phone or name without putting either in t
   await step(page, "Confirm order (verified with the customer)");
   await page.goto("/admin/orders?queue=to_pack");
   await table.locator(`[data-order="${orderId}"]`).getByRole("button", { name: "Mark packed" }).click();
-  await expect(page).toHaveURL(/\/admin\/orders\?queue=to_pack&done=pack$/);
+  await expect(page).toHaveURL(/\/admin\/orders\?queue=to_pack$/);
   await expect(page.getByRole("status").first()).toHaveText("Order packed.");
   await expect(table.locator(`[data-order="${orderId}"]`)).toHaveCount(0);
   await page.goto(orderUrl);
@@ -432,7 +447,7 @@ test("a customer search does not survive signing out, and the quick view opens, 
   await expect(trigger).toBeFocused();
 
   // Signing out forgets the search; signing in again does not bring it back.
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
   expect((await page.context().cookies()).filter((c) => c.name === "bsr_order_search")).toHaveLength(0);
   await clearSignInLimits();

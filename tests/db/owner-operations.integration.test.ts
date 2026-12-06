@@ -19,11 +19,12 @@ import {
   setDeliveryZoneOnce,
   submitOrderOnce,
 } from "../../src/modules/orders/operations";
-import { productListSummaries } from "../../src/modules/catalogue/service";
+import { createVariant, deactivateVariant, productListSummaries } from "../../src/modules/catalogue/service";
 import { classifyOrderSearch, getOrderDetail, listOrders } from "../../src/modules/orders/queries";
 import { dhakaToday } from "../../src/modules/orders/rules";
-import { getDashboard } from "../../src/modules/reports/dashboard";
+import { readDashboard } from "../../src/modules/reports/dashboard";
 import { getPickingList } from "../../src/modules/reports/picking";
+import { getDailyMoney, getDailyOrders } from "../../src/modules/reports/trend";
 import { getCodReconciliation, getPeriodReport } from "../../src/modules/reports/summary";
 import { clearAuthState, count, createTestAuth, createVerifiedOwner } from "../support/auth";
 import { createTestVariant, TEST_ACTOR } from "../support/fixtures";
@@ -100,7 +101,7 @@ describe("period report and COD reconciliation", () => {
     const a = await newSku(10);
     const b = await newSku(10);
     const range = { from: today, to: today };
-    const before = await getPeriodReport(db, range);
+    const before = await getPeriodReport(db, owner, range);
 
     const id = await dispatched([
       { sku: a.sku, quantity: 2 },
@@ -114,22 +115,22 @@ describe("period report and COD reconciliation", () => {
     const cancelled = await submit([{ sku: a.sku, quantity: 1 }], "messenger");
     await step(cancelOrderOnce, cancelled.id);
 
-    const after = await getPeriodReport(db, range);
+    const after = await getPeriodReport(db, owner, range);
     expect(after.received.total.count - before.received.total.count).toBe(2);
     expect(after.received.total.amountPaisa - before.received.total.amountPaisa).toBe(total + 85_000 + 6_000);
     expect((after.received.bySource.messenger?.count ?? 0) - (before.received.bySource.messenger?.count ?? 0)).toBe(1);
     expect((after.received.byOrderStatus.cancelled?.count ?? 0) - (before.received.byOrderStatus.cancelled?.count ?? 0)).toBe(1);
-    expect(after.money.collected.amountPaisa - before.money.collected.amountPaisa).toBe(total);
-    expect(after.money.collected.count - before.money.collected.count).toBe(2);
-    expect(after.money.settled.amountPaisa - before.money.settled.amountPaisa).toBe(50_000);
+    expect(after.finance!.money.collected.amountPaisa - before.finance!.money.collected.amountPaisa).toBe(total);
+    expect(after.finance!.money.collected.count - before.finance!.money.collected.count).toBe(2);
+    expect(after.finance!.money.settled.amountPaisa - before.finance!.money.settled.amountPaisa).toBe(50_000);
     expect(after.stock.dispatches.amountPaisa - before.stock.dispatches.amountPaisa).toBe(-3);
     // Equation: collected − settled = held by the courier; entries agree with the running totals.
-    const o = after.outstanding;
+    const o = after.finance!.outstanding;
     expect(o.reconciled).toBe(true);
     expect(o.heldByCourier.amountPaisa).toBe(o.ledger.collectedPaisa - o.ledger.settledPaisa - o.ledger.deductedPaisa);
-    expect(o.heldByCourier.amountPaisa - before.outstanding.heldByCourier.amountPaisa).toBe(total - 50_000);
+    expect(o.heldByCourier.amountPaisa - before.finance!.outstanding.heldByCourier.amountPaisa).toBe(total - 50_000);
 
-    const cod = await getCodReconciliation(db);
+    const cod = await getCodReconciliation(db, owner);
     const row = cod.rows.find((r) => r.id === id);
     expect(row).toMatchObject({ totalPaisa: total, collectedPaisa: total, settledPaisa: 50_000, awaitingCollectionPaisa: 0, heldByCourierPaisa: total - 50_000 });
     expect(JSON.stringify(cod.rows)).not.toContain(CUSTOMER.customerPhone);
@@ -142,12 +143,41 @@ describe("period report and COD reconciliation", () => {
     // 31 Jan 2031 23:59:59.999 and 1 Feb 2031 00:00:00.000 in Dhaka (test database only).
     await pool.query("update orders set created_at = '2031-01-31T17:59:59.999Z' where id = $1", [lastOfJanuary.id]);
     await pool.query("update orders set created_at = '2031-01-31T18:00:00.000Z' where id = $1", [firstOfFebruary.id]);
-    const january = await getPeriodReport(db, { from: "2031-01-01", to: "2031-01-31" });
-    const february = await getPeriodReport(db, { from: "2031-02-01", to: "2031-02-28" });
+    const january = await getPeriodReport(db, owner, { from: "2031-01-01", to: "2031-01-31" });
+    const february = await getPeriodReport(db, owner, { from: "2031-02-01", to: "2031-02-28" });
     expect(january.received.total.count).toBe(1);
     expect(february.received.total.count).toBe(1);
     const filtered = validateExport({ dataset: "orders", format: "json", filters: { from: "2031-01-31", to: "2031-01-31" } });
     expect(await countExportRows(db, filtered)).toBe(1);
+  });
+});
+
+describe("dashboard daily activity", () => {
+  it("counts orders by Dhaka day, money only once the courier settled it, and fills empty days with zero", async () => {
+    const s = await newSku(10);
+    const range = { from: "2025-03-01", to: "2025-03-03" };
+    const read = async () => {
+      const money = await getDailyMoney(db, range);
+      return (await getDailyOrders(db, range)).map((d, i) => ({ ...d, ...money[i] }));
+    };
+    const before = await read();
+    const order = await submit([{ sku: s.sku, quantity: 1 }]);
+    // 1 March 2025 23:30 in Dhaka (test database only).
+    await pool.query("update orders set created_at = '2025-03-01T17:30:00Z' where id = $1", [order.id]);
+    await step(confirmOrderOnce, order.id);
+    await step(packOrderOnce, order.id);
+    await step(dispatchOrderOnce, order.id);
+    const total = (await getOrderDetail(db, order.id)).totalPaisa;
+    // Collected by the courier on 2 March, settled to the business on 3 March: only the settlement is the business's money.
+    await recordPaymentOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), kind: "collected", amountPaisa: total, occurredOn: "2025-03-02" });
+    await recordPaymentOnce(db, owner, key(), { orderId: order.id, expectedVersion: await v(order.id), kind: "settled", amountPaisa: total - 1_000, occurredOn: "2025-03-03" });
+    const after = await read();
+    expect(after.map((d) => d.date)).toEqual(["2025-03-01", "2025-03-02", "2025-03-03"]);
+    expect(after[0].ordersPlaced - before[0].ordersPlaced).toBe(1);
+    expect(after[0].orderValuePaisa - before[0].orderValuePaisa).toBe(total);
+    expect(after[1].ordersPlaced).toBe(before[1].ordersPlaced);
+    expect(after[1].receivedPaisa - before[1].receivedPaisa).toBe(0);
+    expect(after[2].receivedPaisa - before[2].receivedPaisa).toBe(total - 1_000);
   });
 });
 
@@ -156,25 +186,27 @@ describe("dashboard", () => {
     const s = await newSku(1);
     const order = await submit([{ sku: s.sku, quantity: 1 }]);
     await step(confirmOrderOnce, order.id);
-    const d = await getDashboard(db, { lowStockThreshold: 3 });
-    const toPack = d.queues.find((q) => q.queue === "to_pack");
+    const d = await readDashboard(db, owner, { days: 7, low: 3 });
+    const toPack = d.work!.queues.to_pack;
     const listed = await listOrders(db, { limit: 100, queue: "to_pack" });
     expect(toPack?.count).toBeGreaterThanOrEqual(1);
     expect(listed.items.some((o) => o.id === order.id)).toBe(true);
     expect(toPack?.count).toBe(await count(pool, "select count(*) from orders where order_status = 'confirmed' and fulfilment_status = 'unfulfilled'"));
-    expect(d.stock.zeroAvailable.items.some((i) => i.sku === s.sku) || d.stock.zeroAvailable.count > d.stock.zeroAvailable.items.length).toBe(true);
-    expect(d.stock.low?.threshold).toBe(3);
-    expect(d.unconfiguredZones).toEqual([]);
+    const none = d.stock!.states.none;
+    expect(none.items.some((i) => i.sku === s.sku) || none.count > none.items.length).toBe(true);
+    expect(d.stock!.low).toBe(3);
+    expect(d.work!.unconfiguredZones).toEqual([]);
     // The previews (one UNION ALL) keep each queue's own oldest-first rows, typed as they are in the order list.
     const preview = toPack?.oldest ?? [];
-    expect(preview.length).toBe(Math.min(10, toPack?.count ?? 0));
-    expect(preview.every((o) => o.createdAt instanceof Date && o.orderStatus === "confirmed" && o.fulfilmentStatus === "unfulfilled")).toBe(true);
+    expect(preview.length).toBe(Math.min(5, toPack?.count ?? 0));
+    for (const o of preview) expect(await getOrderDetail(db, o.id)).toMatchObject({ orderStatus: "confirmed", fulfilmentStatus: "unfulfilled", createdAt: o.createdAt });
     expect(preview.map((o) => o.createdAt.getTime())).toEqual([...preview.map((o) => o.createdAt.getTime())].sort((a, b) => a - b));
-    for (const q of d.queues) if (q.count === 0) expect(q.oldest).toEqual([]);
-    expect(d.stock.zeroAvailable.count).toBe(
+    for (const q of Object.values(d.work!.queues)) if (q.count === 0) expect(q.oldest).toEqual([]);
+    // Nothing available: stocked before, or never stocked, counted apart and together every one of them.
+    expect(none.count + d.stock!.states.never.count).toBe(
       await count(pool, "select count(*) from variants v join products p on p.id = v.product_id join inventory_balances b on b.variant_id = v.id where v.status = 'active' and p.status <> 'archived' and b.on_hand - b.reserved <= 0"),
     );
-    expect(d.returns.awaitingParcel).toBe(await count(pool, "select count(*) from returns where status = 'requested'"));
+    expect(d.work!.returns.toReceive!.count).toBe(await count(pool, "select count(*) from returns where status = 'requested'"));
     const picking = await getPickingList(db);
     expect(picking.orders.some((o) => o.id === order.id)).toBe(true);
     expect(JSON.stringify(picking)).not.toContain(CUSTOMER.customerPhone);
@@ -218,7 +250,15 @@ describe("product list summaries", () => {
     const { product, variant } = await createTestVariant(db, "summary");
     await receiveStock(db, { sku: variant.sku, quantity: 4, actor: TEST_ACTOR });
     const summaries = await productListSummaries(db, [product.id]);
-    expect(summaries.get(product.id)).toMatchObject({ activeVariants: 1, minPricePaisa: variant.pricePaisa, maxPricePaisa: variant.pricePaisa, availableUnits: 4, firstMediaId: null });
+    expect(summaries.get(product.id)).toMatchObject({ activeVariants: 1, minPricePaisa: variant.pricePaisa, maxPricePaisa: variant.pricePaisa, availableVariants: 1, availableUnits: 4, onHandUnits: 4, reservedUnits: 0, firstMediaId: null });
+    // A second active size at zero, and a deactivated one with stock: active, available, on hand and reserved stay four different numbers.
+    const zero = await createVariant(db, { productId: product.id, sku: `${variant.sku}-Z`, size: "3-6M", pricePaisa: 100 });
+    const off = await createVariant(db, { productId: product.id, sku: `${variant.sku}-X`, size: "6-9M", pricePaisa: 100 });
+    await receiveStock(db, { sku: off.sku, quantity: 3, actor: TEST_ACTOR });
+    await deactivateVariant(db, off.id);
+    await submit([{ sku: variant.sku, quantity: 1 }]);
+    expect(zero.status).toBe("active");
+    expect((await productListSummaries(db, [product.id])).get(product.id)).toMatchObject({ activeVariants: 2, availableVariants: 1, availableUnits: 3, onHandUnits: 7, reservedUnits: 1 });
     expect((await productListSummaries(db, [])).size).toBe(0);
   });
 });

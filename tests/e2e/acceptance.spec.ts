@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, seedStorefrontProduct, signIn, testDatabase, openPanel } from "./support";
+import { clearSignInLimits, ensureZones, seedStorefrontProduct, signIn, testDatabase, openPanel, acceptConfirmations } from "./support";
 
 // The founder acceptance rehearsal (ADR-0011), end to end in real browsers against the real server and PostgreSQL (the
 // test database is marked staging by global-setup): the shop does not exist without a pass; the Owner reviews and publishes;
@@ -20,7 +20,7 @@ test.beforeAll(ensureZones);
 
 test("founder acceptance: publish, shop as a separate customer, place a real COD order, fulfil it in Admin and track it", async ({ page, browser, baseURL }) => {
   test.setTimeout(300_000);
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
   await clearSignInLimits();
   const product = await seedStorefrontProduct();
   const [sku] = product.skus;
@@ -37,7 +37,7 @@ test("founder acceptance: publish, shop as a separate customer, place a real COD
 
   // The Owner reviews and publishes: on this staging-marked database the proposed rule applies.
   await signIn(page);
-  await page.goto(`/admin/products/${product.productId}`);
+  await page.goto(`/admin/products/${product.productId}/publish`);
   await page.getByRole("button", { name: "Mark the current content as reviewed" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review recorded" })).toBeVisible();
   await expect(page.getByTestId("publication-rule")).toContainText("trial set of requirements");
@@ -119,13 +119,13 @@ test("founder acceptance: publish, shop as a separate customer, place a real COD
   await expect(dimension(page, "fulfilment")).toHaveText("Dispatched");
   await expect(page.getByTestId("deliver-note")).toContainText("No courier system is connected");
   await step(page, "Record delivery");
-  const cod = page.getByRole("region", { name: "Cash on delivery" });
-  await openPanel(page, "Record a payment");
+  let cod = page.getByRole("region", { name: "Cash on delivery" });
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Courier collected").check();
   await cod.getByLabel("Amount (BDT)").fill("1760");
   await cod.getByRole("button", { name: "Record amount" }).click();
   await expect(dimension(page, "payment")).toHaveText("Collected, not fully settled");
-  await openPanel(page, "Record a payment");
+  cod = await openPanel(page, "Record a payment");
   await cod.getByLabel("Settled to me").check();
   await cod.getByLabel("Amount (BDT)").fill("1760");
   await cod.getByRole("button", { name: "Record amount" }).click();
@@ -143,7 +143,7 @@ test("founder acceptance: publish, shop as a separate customer, place a real COD
   for (const path of ["/admin/dashboard", "/admin/reports"]) expect((await page.goto(path))?.status(), path).toBe(200);
 
   // Withdrawn, the product disappears from the shop at once.
-  await page.goto(`/admin/products/${product.productId}`);
+  await page.goto(`/admin/products/${product.productId}/publish`);
   await page.getByRole("button", { name: "Withdraw from the shop" }).click();
   await expect(page.getByTestId("publication-state")).toContainText("Draft");
   expect((await shopper.goto(`/en/products/${product.slug}`))?.status()).toBe(404);

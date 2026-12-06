@@ -36,7 +36,7 @@ Column names are matched without regard to case. Unknown, repeated or missing re
 | `fabric_en`, `fabric_bn`, `care_en`, `care_bn`, `size_guidance_en`, `size_guidance_bn` | no | At most 1,000; line breaks allowed. Fabric is imported **not confirmed**. |
 | `featured` | no | `yes` or `no` (empty means no). |
 | `sku` | yes | One row per SKU; A–Z, digits, hyphen, underscore, at most 64; stored in capitals; new and unique. |
-| `size`, `colour` | no | At most 64. |
+| `size`, `colour` | no | At most 64. A colour that reads as a price (for example `850`, `৳ 850` or `Tk 1,200`) is refused, so a price in the wrong column is caught in the preview. |
 | `price_bdt` | yes | Taka greater than 0 with at most two decimals: `850` or `850.50`. No ৳ sign, no thousands separator. Stored exactly as integer paisa. |
 | `chest_cm`, `waist_cm`, `hip_cm`, `length_cm`, `shoulder_cm`, `sleeve_cm`, `inseam_cm`, `foot_cm` | no | Centimetres with at most one decimal (0.1 to 300), for the row's `size`. Two rows of one product with the same size must give the same value. |
 

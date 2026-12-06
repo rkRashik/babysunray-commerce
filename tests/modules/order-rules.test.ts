@@ -6,8 +6,10 @@ import {
   maskPhone,
   normalizeBdPhone,
   type OrderState,
+  owedNow,
   parseOrderNumber,
   paymentStatusFor,
+  returnedInFull,
   returnWindowEnd,
   trackingLinkLive,
   validatePastDate,
@@ -86,9 +88,27 @@ describe("allowedActions (the transition table in order-policy-decisions.md)", (
     expect(actions({ ...settled, deliveredAt: null })).toEqual([]);
   });
 
+  it("a delivered order with money still to collect cannot be closed; one closed before that rule still takes what really arrives", () => {
+    const delivered = { orderStatus: "confirmed", fulfilmentStatus: "delivered", deliveredAt: new Date(NOW.getTime() - 8 * 24 * HOUR) } as const;
+    expect(actions(delivered)).toEqual(["record_collection"]);
+    // Partly collected and every collected taka settled: the rest is still due.
+    expect(actions({ ...delivered, codCollectedPaisa: 9_999, codSettledPaisa: 9_999 })).toEqual(["record_collection"]);
+    expect(actions({ ...delivered, codCollectedPaisa: 10_000, codSettledPaisa: 10_000 })).toEqual(["close"]);
+    // Collected and not settled yet (a late courier payment): open until it is settled or deducted, as before.
+    expect(actions({ ...delivered, codCollectedPaisa: 10_000 })).toEqual(["record_deduction", "record_settlement"]);
+    const bkash = { ...delivered, paymentMethod: "bkash" } as const;
+    expect(actions({ ...bkash, advanceReceivedPaisa: 6_000 })).not.toContain("close");
+    expect(actions({ ...bkash, advanceReceivedPaisa: 10_000 })).toContain("close");
+    expect(actions({ ...delivered, orderStatus: "closed" })).toEqual(["record_collection"]);
+    expect(actions({ ...delivered, orderStatus: "closed", codCollectedPaisa: 10_000 })).toEqual(["record_deduction", "record_settlement"]);
+    expect(actions({ ...bkash, orderStatus: "closed", advanceReceivedPaisa: 6_000 })).toEqual(["record_advance", "record_collection"]);
+    expect(actions({ ...bkash, orderStatus: "closed", advanceReceivedPaisa: 10_000 })).toEqual([]);
+  });
+
   it("cancelled and closed orders allow nothing", () => {
     expect(actions({ orderStatus: "cancelled" })).toEqual([]);
-    expect(actions({ orderStatus: "closed", fulfilmentStatus: "delivered" })).toEqual([]);
+    expect(actions({ orderStatus: "closed", fulfilmentStatus: "delivered", codCollectedPaisa: 10_000, codSettledPaisa: 10_000 })).toEqual([]);
+    expect(actions({ orderStatus: "closed", fulfilmentStatus: "rto_received" })).toEqual([]);
   });
 
   it("counts 24 elapsed hours, not calendar days", () => {
@@ -175,5 +195,41 @@ describe("dispatch of an advance-payment order (founder decision, 22 Nov 2026)",
     expect(actions({ ...packed, advanceReceivedPaisa: 9_999 })).not.toContain("dispatch");
     expect(actions({ ...packed, advanceReceivedPaisa: 10_000 })).toContain("dispatch");
     expect(actions({ ...packed, paymentMethod: "cod" })).toContain("dispatch");
+  });
+});
+
+describe("what an order owes now (Gate 3 correction)", () => {
+  const order = (over: Partial<OrderState>) => ({ ...base, ...over });
+  it("a cancelled order or a parcel that came back undelivered owes nothing, whatever was not paid", () => {
+    expect(owedNow(order({ orderStatus: "cancelled" }), false)).toEqual({ amountDuePaisa: 0, dueStatus: "cancelled" });
+    expect(owedNow(order({ orderStatus: "cancelled", advanceReceivedPaisa: 4_000 }), false)).toEqual({ amountDuePaisa: 0, dueStatus: "cancelled" });
+    for (const fulfilmentStatus of ["rto", "rto_received"] as const) {
+      expect(owedNow(order({ orderStatus: "confirmed", fulfilmentStatus }), false)).toEqual({ amountDuePaisa: 0, dueStatus: "returned_undelivered" });
+      expect(owedNow(order({ orderStatus: "closed", fulfilmentStatus }), false)).toEqual({ amountDuePaisa: 0, dueStatus: "returned_undelivered" });
+    }
+  });
+  it("an order going ahead or delivered owes its total less money received, never below zero", () => {
+    expect(owedNow(order({}), false)).toEqual({ amountDuePaisa: 10_000, dueStatus: "due" });
+    expect(owedNow(order({ orderStatus: "confirmed", fulfilmentStatus: "packed", advanceReceivedPaisa: 3_000 }), false)).toEqual({ amountDuePaisa: 7_000, dueStatus: "due" });
+    expect(owedNow(order({ orderStatus: "confirmed", fulfilmentStatus: "delivered", codCollectedPaisa: 6_000, advanceReceivedPaisa: 4_000 }), false)).toEqual({ amountDuePaisa: 0, dueStatus: "paid" });
+    expect(owedNow(order({ orderStatus: "closed", fulfilmentStatus: "delivered", codCollectedPaisa: 2_500 }), false)).toEqual({ amountDuePaisa: 7_500, dueStatus: "due" });
+  });
+  it("a delivered order whose every item came back is still due but marked as the unresolved exception", () => {
+    expect(owedNow(order({ orderStatus: "confirmed", fulfilmentStatus: "delivered" }), true)).toEqual({ amountDuePaisa: 10_000, dueStatus: "returned_in_full" });
+    // Fully paid: nothing unresolved, whatever came back (a refund is a separate obligation).
+    expect(owedNow(order({ orderStatus: "confirmed", fulfilmentStatus: "delivered", codCollectedPaisa: 10_000 }), true)).toEqual({ amountDuePaisa: 0, dueStatus: "paid" });
+  });
+  it("counts an order as returned in full only when completed returns cover every unit of every item", () => {
+    const items = [
+      { id: "a", quantity: 2 },
+      { id: "b", quantity: 1 },
+    ];
+    const ret = (status: string, kind: string, lines: [string, number][]) => ({ status, kind, items: lines.map(([orderItemId, quantity]) => ({ orderItemId, quantity })) });
+    expect(returnedInFull(items, [])).toBe(false);
+    expect(returnedInFull(items, [ret("completed", "return", [["a", 2], ["b", 1]])])).toBe(true);
+    expect(returnedInFull(items, [ret("completed", "return", [["a", 1]]), ret("completed", "return", [["a", 1], ["b", 1]])])).toBe(true);
+    expect(returnedInFull(items, [ret("completed", "return", [["a", 2]])])).toBe(false);
+    expect(returnedInFull(items, [ret("approved", "return", [["a", 2], ["b", 1]])])).toBe(false);
+    expect(returnedInFull(items, [ret("completed", "exchange", [["a", 2], ["b", 1]])])).toBe(false);
   });
 });

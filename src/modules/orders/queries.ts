@@ -16,6 +16,7 @@ import {
 } from "@/db/schema";
 import { validateId } from "../catalogue/rules";
 import { DomainError, invalidInput } from "../domain-error";
+import { optionalRangeInstants } from "../reports/dates";
 import type { Order } from "./internal";
 import { normalizeBdPhone, type OrderStatus, parseOrderNumber } from "./rules";
 
@@ -39,7 +40,8 @@ export type OrderDetail = Order & {
  * One order with everything that belongs to it, read from one snapshot: a read-only REPEATABLE READ
  * transaction (a savepoint when `db` is already a transaction), with the queries run one after another, never
  * concurrently on one connection (node-postgres queues them today and pg@9 will refuse it). So the version,
- * the child rows and the totals always describe the same moment.
+ * the child rows and the totals always describe the same moment. The whole record, money included, and not
+ * permission-checked: pages and the API read through access.ts.
  */
 export async function getOrderDetail(db: Db, orderId: string): Promise<OrderDetail> {
   const id = validateId(orderId, "orderId");
@@ -90,6 +92,7 @@ export const ORDER_QUEUES = {
   cancellation_requests: "Cancellation request to review",
   returning: "Returning to sender (RTO), not received yet",
   awaiting_collection: "Dispatched or delivered, COD not fully collected",
+  closed_unpaid: "Closed with money still to collect",
   unsettled: "Collected by the courier, not fully settled to you",
   payment_to_verify: "Advance payment reference to verify",
   refund_due: "Cancelled or returned, with advance money to refund",
@@ -97,10 +100,32 @@ export const ORDER_QUEUES = {
 export type OrderQueue = keyof typeof ORDER_QUEUES;
 export const isOrderQueue = (value: unknown): value is OrderQueue => typeof value === "string" && Object.hasOwn(ORDER_QUEUES, value);
 
+// The amounts of rules.ts in SQL, one definition for queues, reports and the dashboard. None is cut off at zero: the database
+// checks keep them from being negative, and an amount that broke them must show.
+/**
+ * The order total less money received (rules.ts, amountDue). Owed only while the order is going ahead or was delivered: the
+ * queues and reports that sum it select those orders; a cancelled order or a parcel that came back undelivered owes nothing.
+ */
+export const amountDuePaisa = sql`(${orders.totalPaisa} - ${orders.codCollectedPaisa} - ${orders.advanceReceivedPaisa})`;
+/** COD collected that the courier has neither settled nor been recorded as keeping. */
+export const heldByCourierPaisa = sql`(${orders.codCollectedPaisa} - ${orders.codSettledPaisa} - ${orders.codDeductedPaisa})`;
+/** Verified advance money not yet paid back (rules.ts, refundableAdvance). */
+export const refundableAdvancePaisa = sql`least(${orders.advanceReceivedPaisa} - ${orders.advanceRefundedPaisa}, ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} - ${orders.refundedPaisa} - ${orders.advanceRefundedPaisa})`;
+
 const openRequest = sql`exists (select 1 from ${cancellationRequests} where ${cancellationRequests.orderId} = ${orders.id} and ${cancellationRequests.status} = 'open')`;
 // Cancelled, or returned to the shop undelivered, while holding verified advance money not paid back (rules.ts, advanceRefundDue).
 const refundDue = sql`((${orders.orderStatus} = 'cancelled' or (${orders.orderStatus} = 'confirmed' and ${orders.fulfilmentStatus} = 'rto_received'))
-  and ${orders.advanceReceivedPaisa} - ${orders.advanceRefundedPaisa} > 0 and ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} - ${orders.refundedPaisa} - ${orders.advanceRefundedPaisa} > 0)`;
+  and ${refundableAdvancePaisa} > 0)`;
+const closedUnpaid = sql`(${orders.orderStatus} = 'closed' and ${orders.fulfilmentStatus} = 'delivered' and ${amountDuePaisa} > 0)`;
+/**
+ * Every unit of every item came back through completed returns (rules.ts, returnedInFull). A delivered order like this with
+ * nothing received is a financial exception with no rule yet: it stays to collect, and is shown as such, never written off.
+ */
+export const returnedInFull = sql`(exists (select 1 from "returns" r where r.order_id = ${orders.id} and r.kind = 'return' and r.status = 'completed')
+  and not exists (select 1 from "order_items" i where i.order_id = ${orders.id} and i.quantity > (select coalesce(sum(ri.quantity), 0) from "return_items" ri
+    join "returns" r2 on r2.id = ri.return_id where ri.order_item_id = i.id and r2.kind = 'return' and r2.status = 'completed')))`;
+/** Delivered, every item returned, nothing (or not all) received: an unresolved exception, apart from ordinary COD to collect. */
+export const returnedUnpaid = sql`(${orders.orderStatus} in ('confirmed', 'closed') and ${orders.fulfilmentStatus} = 'delivered' and ${amountDuePaisa} > 0 and ${returnedInFull})`;
 const referenceToVerify = sql`exists (select 1 from ${advancePayments} where ${advancePayments.orderId} = ${orders.id} and ${advancePayments.status} = 'submitted')`;
 
 export function queueCondition(queue: OrderQueue): SQL {
@@ -121,9 +146,12 @@ export function queueCondition(queue: OrderQueue): SQL {
     case "returning":
       return sql`(${confirmed} and ${orders.fulfilmentStatus} = 'rto')`;
     case "awaiting_collection":
-      return sql`(${confirmed} and ${orders.fulfilmentStatus} in ('dispatched', 'delivered') and ${orders.codCollectedPaisa} + ${orders.advanceReceivedPaisa} < ${orders.totalPaisa})`;
+      // A closed order keeps its debt: closing does not collect money (rules.ts refuses it now; older orders may hold one).
+      return sql`(${orders.orderStatus} in ('confirmed', 'closed') and ${orders.fulfilmentStatus} in ('dispatched', 'delivered') and ${amountDuePaisa} > 0)`;
+    case "closed_unpaid":
+      return closedUnpaid;
     case "unsettled":
-      return sql`(${orders.codSettledPaisa} + ${orders.codDeductedPaisa} < ${orders.codCollectedPaisa})`;
+      return sql`(${heldByCourierPaisa} > 0)`;
     case "payment_to_verify":
       return referenceToVerify;
     case "refund_due":
@@ -132,29 +160,27 @@ export function queueCondition(queue: OrderQueue): SQL {
 }
 
 /**
- * Needs the Owner now: past its verification deadline, expired, with an open cancellation request, with a payment
- * reference to verify, or cancelled with advance money still to refund.
+ * Needs someone now: past its verification deadline, expired or with an open cancellation request; with `money` also a payment
+ * reference to verify, advance money to refund, or an order closed with money still to collect.
  */
-const attentionCondition = sql`(${orders.orderStatus} = 'verification_expired'
+const attentionCondition = (money: boolean) => sql`(${orders.orderStatus} = 'verification_expired'
   or (${orders.orderStatus} = 'pending_verification' and ${orders.verificationExpiresAt} <= now())
-  or ${openRequest}
-  or ${referenceToVerify}
-  or ${refundDue})`;
+  or ${openRequest}${money ? sql` or ${referenceToVerify} or ${refundDue} or ${closedUnpaid} or ${returnedUnpaid}` : sql``})`;
 
 /**
  * How many orders each work queue (and "needs attention") holds now: one statement, one pass over the orders, using
- * the same conditions as the list a chip opens, so a count and its list always agree.
+ * the same conditions as the list a chip opens, so a count and its list always agree. Not permission-checked: pages and the
+ * API read through access.ts.
  */
-export async function orderQueueCounts(db: Db): Promise<{ attention: number; queues: Record<OrderQueue, number> }> {
-  const names = Object.keys(ORDER_QUEUES) as OrderQueue[];
+export async function orderQueueCounts<Q extends OrderQueue = OrderQueue>(db: Db, names = Object.keys(ORDER_QUEUES) as Q[], money = true): Promise<{ attention: number; queues: Record<Q, number> }> {
   const { rows } = await db.execute<Record<string, string>>(
-    sql`select count(*) filter (where ${attentionCondition}) as attention, ${sql.join(
+    sql`select count(*) filter (where ${attentionCondition(money)}) as attention, ${sql.join(
       names.map((q) => sql`count(*) filter (where ${queueCondition(q)}) as ${sql.identifier(q)}`),
       sql`, `,
     )} from ${orders}`,
   );
   const row = rows[0];
-  return { attention: Number(row.attention), queues: Object.fromEntries(names.map((q) => [q, Number(row[q])])) as Record<OrderQueue, number> };
+  return { attention: Number(row.attention), queues: Object.fromEntries(names.map((q) => [q, Number(row[q])])) as Record<Q, number> };
 }
 
 export type OrderKey = { createdAt: string; id: string };
@@ -191,16 +217,19 @@ export function classifyOrderSearch(raw: unknown): OrderSearch | null {
 
 const escapeLike = (term: string) => `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+export type OrderListOptions = { limit: number; status?: OrderStatus; attention?: boolean; /** False: "needs attention" without its money reasons. */ attentionMoney?: boolean; queue?: OrderQueue; number?: string; search?: OrderSearch; after?: OrderKey; /** Placed on these Dhaka calendar days (YYYY-MM-DD, inclusive); either may be left out. */ placedFrom?: string; placedTo?: string };
+
 /**
  * Orders newest first, in keyset pages. Filters: commercial status, "needs attention" (pending past its
- * deadline, expired, or with an open cancellation request), a work queue, the order number, and a search (number, exact
+ * deadline, expired, or with an open cancellation request), a work queue, the order number, the Dhaka days it was placed on, and a search (number, exact
  * normalized phone, or part of the customer's name). Each page is bounded (at most 100 rows) and ordered by the
- * (created_at, id) index; the caller keeps contact details out of URLs.
+ * (created_at, id) index; the caller keeps contact details out of URLs. Not permission-checked: pages and the API read
+ * through access.ts.
  */
 export async function listOrders(
   db: Db,
-  options: { limit: number; status?: OrderStatus; attention?: boolean; queue?: OrderQueue; number?: string; search?: OrderSearch; after?: OrderKey },
-): Promise<{ items: (Order & { key: OrderKey; openRequest: boolean })[]; hasMore: boolean }> {
+  options: OrderListOptions,
+): Promise<{ items: (Order & { key: OrderKey; openRequest: boolean; returnedInFull: boolean })[]; hasMore: boolean }> {
   const { limit, status, attention, queue, after } = options;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw invalidInput("limit", "must be 1 to 100");
   let number: number | undefined;
@@ -210,8 +239,9 @@ export async function listOrders(
     number = parsed;
   }
   const search = options.search;
+  const placed = optionalRangeInstants(options.placedFrom, options.placedTo);
   const rows = await db
-    .select({ order: orders, key: createdAtKey, openRequest: sql<boolean>`${openRequest}` })
+    .select({ order: orders, key: createdAtKey, openRequest: sql<boolean>`${openRequest}`, returnedInFull: sql<boolean>`${returnedInFull}` })
     .from(orders)
     .where(
       and(
@@ -221,14 +251,16 @@ export async function listOrders(
         search?.kind === "phone" ? eq(orders.customerPhone, search.phone) : undefined,
         search?.kind === "name" ? sql`normalize(${orders.customerName}, NFC) ilike ${escapeLike(search.name)}` : undefined,
         queue ? queueCondition(queue) : undefined,
-        attention ? attentionCondition : undefined,
+        attention ? attentionCondition(options.attentionMoney !== false) : undefined,
+        placed.start ? sql`${orders.createdAt} >= ${placed.start.toISOString()}::timestamptz` : undefined,
+        placed.end ? sql`${orders.createdAt} < ${placed.end.toISOString()}::timestamptz` : undefined,
         after ? sql`(${orders.createdAt}, ${orders.id}) < (${after.createdAt}::timestamptz, ${validateId(after.id, "cursor")}::uuid)` : undefined,
       ),
     )
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(limit + 1);
   return {
-    items: rows.slice(0, limit).map((r) => ({ ...r.order, key: { createdAt: r.key, id: r.order.id }, openRequest: r.openRequest })),
+    items: rows.slice(0, limit).map((r) => ({ ...r.order, key: { createdAt: r.key, id: r.order.id }, openRequest: r.openRequest, returnedInFull: r.returnedInFull })),
     hasMore: rows.length > limit,
   };
 }

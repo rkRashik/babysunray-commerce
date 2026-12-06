@@ -125,7 +125,7 @@ export async function launchReadiness(db: Db, principal: Principal): Promise<Lau
   const catalogue: ReadinessCheck[] = [
     productRow("names", "Product name in English and Bangla", c.name, "S-1"),
     productRow("descriptions", "Description in English and Bangla", c.description, "S-1"),
-    productRow("measurements", "Measurements in cm for every size on sale", c.measurements, "I-6, S-6 (proposed)", true),
+    productRow("measurements", "Measurements in cm for every active size", c.measurements, "I-6, S-6 (proposed)", true),
     productRow("fabric", "Fabric statement in both languages, confirmed by you", c.fabric, "I-6, S-6, S-11", true),
     productRow("care", "Care instructions in both languages", c.care, "S-6 (proposed)", true),
     productRow("variants", "At least one active SKU with a valid price", c.variant, "I-9, I-10"),

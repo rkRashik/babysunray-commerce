@@ -13,7 +13,7 @@ import { DomainError } from "../domain-error";
 import { contentText, type Measurement, MEASUREMENT_POINTS, validateMeasurements } from "./content";
 import { MET } from "./preparation";
 import type { PreparationItem } from "./readiness";
-import { normalizeSearch, normalizeSku, slugify, optionalText, validateId, validatePricePaisa, validateSlug, validateVersion } from "./rules";
+import { normalizeSearch, normalizeSku, slugify, optionalText, validateColour, validateId, validatePricePaisa, validateSlug, validateVersion } from "./rules";
 
 export type Product = typeof products.$inferSelect;
 export type Variant = typeof variants.$inferSelect;
@@ -100,7 +100,7 @@ export async function createVariant(db: Db, input: NewVariant): Promise<Variant>
     productId: validateId(input.productId, "productId"),
     sku: normalizeSku(input.sku),
     size: optionalText(input.size, "size", 64),
-    colour: optionalText(input.colour, "colour", 64),
+    colour: validateColour(input.colour),
     pricePaisa: validatePricePaisa(input.pricePaisa),
   };
   try {
@@ -248,6 +248,22 @@ export async function replaceMeasurements(db: Db, productId: string, expectedVer
   });
 }
 
+/** The measurements other products of this category use: what an empty size chart starts with. */
+export async function usualMeasurementPoints(db: Db, categoryId: string | null): Promise<string[]> {
+  if (!categoryId) return [];
+  const rows = await db.selectDistinct({ point: productMeasurements.point }).from(productMeasurements).innerJoin(products, eq(products.id, productMeasurements.productId)).where(eq(products.categoryId, categoryId));
+  return rows.map((r) => r.point);
+}
+
+/** Size and colour names already used in the shop, offered as choices for a new size. */
+export async function usedSizesAndColours(db: Db): Promise<{ sizes: string[]; colours: string[] }> {
+  const [sizes, colours] = await Promise.all([
+    db.selectDistinct({ value: variants.size }).from(variants).where(sql`${variants.size} is not null`).orderBy(asc(variants.size)).limit(40),
+    db.selectDistinct({ value: variants.colour }).from(variants).where(sql`${variants.colour} is not null`).orderBy(asc(variants.colour)).limit(200),
+  ]);
+  return { sizes: sizes.map((r) => r.value!), colours: colours.map((r) => r.value!) };
+}
+
 export type NewCategory = { slug: string; nameEn?: string | null; nameBn?: string | null };
 
 const categoryNames = (input: { nameEn?: string | null; nameBn?: string | null }) => ({
@@ -289,6 +305,20 @@ export async function updateCategory(db: Db, categoryId: string, expectedVersion
 
 export const listCategories = (db: Db) => db.select().from(productCategories).orderBy(asc(productCategories.slug));
 
+/** How many draft and published products each category has (archived ones are left out), in one query. */
+export async function categoryProductCounts(db: Db): Promise<Map<string, { drafts: number; published: number }>> {
+  const rows = await db
+    .select({
+      categoryId: products.categoryId,
+      drafts: sql<number>`count(*) filter (where ${products.status} = 'draft')`.mapWith(Number),
+      published: sql<number>`count(*) filter (where ${products.status} = 'published')`.mapWith(Number),
+    })
+    .from(products)
+    .where(sql`${products.categoryId} is not null and ${products.status} <> 'archived'`)
+    .groupBy(products.categoryId);
+  return new Map(rows.map((r) => [r.categoryId as string, { drafts: r.drafts, published: r.published }]));
+}
+
 export async function getCategory(db: Db, categoryId: string): Promise<Category> {
   const [category] = await db.select().from(productCategories).where(eq(productCategories.id, validateId(categoryId, "categoryId")));
   if (!category) throw new DomainError("CATEGORY_NOT_FOUND", "Category not found.");
@@ -305,7 +335,7 @@ export async function updateVariant(db: Db, variantId: string, expectedVersion: 
   const version = validateVersion(expectedVersion);
   const set: { size?: string | null; colour?: string | null; pricePaisa?: number } = {};
   if (changes.size !== undefined) set.size = optionalText(changes.size, "size", 64);
-  if (changes.colour !== undefined) set.colour = optionalText(changes.colour, "colour", 64);
+  if (changes.colour !== undefined) set.colour = validateColour(changes.colour);
   if (changes.pricePaisa !== undefined) set.pricePaisa = validatePricePaisa(changes.pricePaisa);
   if (Object.keys(set).length === 0) throw new DomainError("INVALID_INPUT", "Nothing to change: send at least one field.");
   return db.transaction(async (tx) => {
@@ -423,12 +453,16 @@ export async function listProducts(
 /** What the Admin product list shows beside each product: active-variant prices and stock, the first photo, the category. */
 export type ProductListSummary = {
   activeVariants: number;
+  /** Active variants with at least one unit available. */
+  availableVariants: number;
   minPricePaisa: number | null;
   maxPricePaisa: number | null;
   /** Units available to sell: on hand minus reserved, active variants only. */
   availableUnits: number;
   /** Units physically held, every variant of the product (an archived product's stock is still in the room). */
   onHandUnits: number;
+  /** Units held for orders, every variant of the product. */
+  reservedUnits: number;
   firstMediaId: string | null;
   categoryName: string | null;
 };
@@ -447,10 +481,12 @@ export async function productListSummaries(db: Db, productIds: string[]): Promis
     .select({
       id: products.id,
       activeVariants: sql<number>`(select count(*) from ${variants} v where v.product_id = ${outerId} and v.status = 'active')`.mapWith(Number),
+      availableVariants: sql<number>`(select count(*) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId} and v.status = 'active' and b.on_hand > b.reserved)`.mapWith(Number),
       minPricePaisa: sql<number | null>`(select min(v.price_paisa) from ${variants} v where v.product_id = ${outerId} and v.status = 'active')`,
       maxPricePaisa: sql<number | null>`(select max(v.price_paisa) from ${variants} v where v.product_id = ${outerId} and v.status = 'active')`,
       availableUnits: sql<number>`(select coalesce(sum(greatest(b.on_hand - b.reserved, 0)), 0) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId} and v.status = 'active')`.mapWith(Number),
       onHandUnits: sql<number>`(select coalesce(sum(b.on_hand), 0) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId})`.mapWith(Number),
+      reservedUnits: sql<number>`(select coalesce(sum(b.reserved), 0) from ${variants} v join ${inventoryBalances} b on b.variant_id = v.id where v.product_id = ${outerId})`.mapWith(Number),
       firstMediaId: sql<string | null>`(select m.id from ${productMedia} m where m.product_id = ${outerId} order by m.position, m.created_at limit 1)`,
       categoryName: sql<string | null>`(select coalesce(c.name_en, c.name_bn, c.slug) from ${productCategories} c where c.id = ${outerCategory})`,
     })

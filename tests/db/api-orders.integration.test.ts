@@ -241,7 +241,7 @@ describe("order API", () => {
   it("refuses unauthenticated, cookie-only and cross-origin requests on every order endpoint, before reading input", async () => {
     const id = randomUUID();
     const params = { orderId: id, returnId: id, quarantineItemId: id, code: "dhaka_city", sku: "ANY" };
-    const auth = createTestAuth(db);
+    const auth = state.auth as ReturnType<typeof createTestAuth>;
     const { cookie } = await signIn(auth, OWNER.email, OWNER.password);
     for (const [template, module] of Object.entries(ORDER_ROUTES)) {
       for (const method of ["GET", "POST", "PUT"]) {
@@ -344,5 +344,86 @@ describe("courier statement check (read-only)", () => {
     expect((await check(`${HEADER}\r\nORD-1,1,0,1`, { key: null })).body.code).toBe("IDEMPOTENCY_KEY_REQUIRED");
     expect((await call({ path: "/cod/statement-checks", template: "/cod/statement-checks", body: { csv: HEADER, settle: true } })).status).toBe(400);
     expect(await count(pool, "select count(*) from courier_statement_checks")).toBe(before);
+  });
+
+  it("staff read and write orders without their money; the Owner's answer holds it; money endpoints and stock-only roles are refused", async () => {
+    const auth = state.auth as ReturnType<typeof createTestAuth>;
+    const roleToken = async (role: "manager" | "orders" | "inventory" | "catalogue") => {
+      const email = `api-orders-${role}-${randomUUID().slice(0, 8)}@example.test`;
+      await createTestUser(pool, { email, password: OWNER.password, role });
+      await pool.query("delete from auth_rate_limits");
+      return (await signInNative(auth, email, OWNER.password)).token!;
+    };
+    const s = await sku(2);
+    const { id, totalPaisa, version: first } = (await create([{ sku: s, quantity: 1 }])).body.data;
+    let version = first;
+    for (const action of ["confirm", "pack", "dispatch"]) version = (await transition(id, action, version)).body.data.version;
+    const pay = async (kind: string, amountPaisa: number) => (version = (await orderCall(id, "/payments", "/orders/{orderId}/payments", { kind, amountPaisa, occurredOn: today, version, reference: "Slip 77" })).body.data.version);
+    await pay("collected", 50_000);
+    await pay("settled", 30_000);
+    await pay("deducted", 1_000);
+    const MONEY = ["codCollectedPaisa", "codSettledPaisa", "codDeductedPaisa", "refundedPaisa", "advanceReceivedPaisa", "advanceRefundedPaisa", "rtoChargePaisa", "payments"];
+    const get = (t: string) => call({ method: "GET", path: `/orders/${id}`, template: "/orders/{orderId}", params: { orderId: id }, token: t });
+    const owned = (await get(token)).body.data;
+    for (const field of MONEY) expect(Object.keys(owned), field).toContain(field);
+    expect(owned).toMatchObject({ codCollectedPaisa: 50_000, codSettledPaisa: 30_000, codDeductedPaisa: 1_000, amountDuePaisa: totalPaisa - 50_000 });
+    expect(owned.payments).toHaveLength(3);
+
+    for (const role of ["manager", "orders"] as const) {
+      const t = await roleToken(role);
+      const answers = [await get(t), await orderCall(id, "/tracking-link/revoke", "/orders/{orderId}/tracking-link/revoke", undefined, { token: t }), await call({ method: "GET", path: `/orders?number=${owned.reference}`, template: "/orders", token: t })];
+      if (role === "orders") {
+        const delivered = await orderCall(id, "/transitions", "/orders/{orderId}/transitions", { action: "deliver", version: (await get(t)).body.data.version }, { token: t });
+        expect(delivered.body.data).toMatchObject({ fulfilmentStatus: "delivered", amountDuePaisa: totalPaisa - 50_000, paymentStatus: "partially_collected" });
+        answers.push(delivered);
+      }
+      for (const { status, body } of answers) {
+        expect(status, role).toBe(200);
+        const text = JSON.stringify(body);
+        for (const field of [...MONEY, "returnShippingCostPaisa", "Slip 77", "cod_settled", "cod_deducted"]) expect(text, `${role}: ${field}`).not.toContain(field);
+      }
+      const now = (await get(t)).body.data;
+      for (const [suffix, template, body] of [
+        ["/payments", "/orders/{orderId}/payments", { kind: "settled", amountPaisa: 1, occurredOn: today, version: now.version }],
+        ["/rto-charge", "/orders/{orderId}/rto-charge", { chargePaisa: 1, version: now.version }],
+      ] as const)
+        expect((await orderCall(id, suffix, template, body, { token: t })).status, `${role} ${suffix}`).toBe(403);
+      expect((await call({ path: "/cod/statement-checks", template: "/cod/statement-checks", body: { csv: "order_reference,collected_taka,deducted_taka,remitted_taka" }, token: t })).status).toBe(403);
+    }
+
+    // Fully settled: staff read "collected" (paid in full), never that it was settled.
+    version = (await get(token)).body.data.version;
+    await pay("collected", totalPaisa - 50_000);
+    await pay("settled", totalPaisa - 31_000);
+    expect((await get(token)).body.data.paymentStatus).toBe("settled");
+    expect((await get(await roleToken("manager"))).body.data).toMatchObject({ paymentStatus: "collected", amountDuePaisa: 0 });
+
+    for (const role of ["catalogue", "inventory"] as const) {
+      const t = await roleToken(role);
+      expect((await get(t)).status, role).toBe(403);
+      expect((await call({ method: "GET", path: "/orders", template: "/orders", token: t })).status, role).toBe(403);
+    }
+  });
+
+  it("an inspection answers with the order, so a stock-only role is refused before anything changes", async () => {
+    const auth = state.auth as ReturnType<typeof createTestAuth>;
+    const email = `api-orders-stock-${randomUUID().slice(0, 8)}@example.test`;
+    await createTestUser(pool, { email, password: OWNER.password, role: "inventory" });
+    const inventory = (await signInNative(auth, email, OWNER.password)).token!;
+    const s = await sku(1);
+    const created = (await create([{ sku: s, quantity: 1 }])).body.data;
+    let version = created.version;
+    let order = created;
+    for (const action of ["confirm", "pack", "dispatch", "mark_rto", "receive_rto"]) {
+      order = (await transition(created.id, action, version)).body.data;
+      version = order.version;
+    }
+    const item = order.quarantine[0].id;
+    const inspect = (t: string) => orderCall(created.id, `/inspections/${item}`, "/orders/{orderId}/inspections/{quarantineItemId}", { outcome: "restock", version }, { params: { orderId: created.id, quarantineItemId: item }, token: t });
+    const refused = await inspect(inventory);
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).not.toContain(CUSTOMER.name);
+    expect(await count(pool, "select count(*) from quarantine_items where id = $1 and status = 'awaiting_inspection'", [item])).toBe(1);
+    expect((await inspect(token)).status).toBe(200);
   });
 });

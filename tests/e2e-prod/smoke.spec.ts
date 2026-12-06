@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import readXlsxFile from "read-excel-file/node";
-import { clearSignInLimits, ensureZones, seedSku, signIn } from "../e2e/support";
+import { clearSignInLimits, ensureZones, openPanel, seedSku, signIn, signOutFromMenu } from "../e2e/support";
 
 // The production build over HTTPS: Secure session cookies, Server Actions and route handlers passing their
 // same-origin checks, private response headers, and sign-out. Fictional data in babysunray_test only.
@@ -43,14 +43,17 @@ test("an order, a stock count and an export work end to end in the production bu
   await expect(page.locator('[data-dimension="order"]')).toHaveText("Pending verification");
 
   await page.goto("/admin/stock-counts");
-  await page.getByLabel("Only the SKUs listed below").check();
-  await page.getByLabel("SKUs to count").fill(sku);
-  await page.getByRole("button", { name: "Start count" }).click();
+  const start = await openPanel(page, "Start count");
+  await start.getByLabel("Only the SKUs listed below").check();
+  await start.getByLabel("SKUs to count").fill(sku);
+  await start.getByRole("button", { name: "Start count" }).click();
   await page.getByLabel(`Counted units of ${sku}`).fill("4");
   await page.getByRole("button", { name: "Save counts" }).click();
   await expect(page.getByTestId(`line-state-${sku}`)).toContainText("difference +1");
   await page.getByLabel("Reason").fill("Production smoke count");
   await page.getByRole("button", { name: "Apply corrections" }).click();
+  // Applying changes stock, so it asks first.
+  await page.getByTestId("confirm-accept").click();
   await expect(page.getByTestId("count-status")).toContainText("applied");
 
   await page.goto("/admin/exports");
@@ -62,7 +65,7 @@ test("an order, a stock count and an export work end to end in the production bu
   expect(row[header.indexOf("on_hand")]).toBe(4);
   expect(row[header.indexOf("reserved")]).toBe(1);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromMenu(page);
   await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto("/admin/exports");
   await expect(page).toHaveURL(/\/admin\/login$/);

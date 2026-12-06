@@ -33,6 +33,18 @@ export function parseDateRange(from: string | undefined, to: string | undefined,
   return range;
 }
 
+/** The last `days` Dhaka calendar days up to and including today (1 = today only). */
+export function lastDays(days: number, today = dhakaToday()): DateRange {
+  if (!Number.isSafeInteger(days) || days < 1 || days > MAX_RANGE_DAYS) throw invalidInput("days", `must be a whole number from 1 to ${MAX_RANGE_DAYS}`);
+  return { from: addDays(calendarDate(today, "today"), 1 - days), to: today };
+}
+
+/** The same number of days immediately before a range. */
+export function previousRange(range: DateRange): DateRange {
+  const days = (Date.parse(range.to) - Date.parse(range.from)) / DAY + 1;
+  return { from: addDays(range.from, -days), to: addDays(range.from, -1) };
+}
+
 /** The UTC offset of Asia/Dhaka at `instant`, in minutes (from the platform's time-zone data, not hardcoded). */
 function dhakaOffsetMinutes(instant: Date): number {
   const name = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, timeZoneName: "longOffset" })
@@ -55,4 +67,12 @@ export function dhakaDayStart(date: string): Date {
 /** [start, end) in UTC for an inclusive Dhaka date range. */
 export function rangeInstants(range: DateRange): { start: Date; end: Date } {
   return { start: dhakaDayStart(range.from), end: dhakaDayStart(addDays(range.to, 1)) };
+}
+
+/** An open-ended inclusive Dhaka date range (either side may be left out) as UTC bounds; the dates are validated. */
+export function optionalRangeInstants(from: string | undefined, to: string | undefined): { start?: Date; end?: Date } {
+  const start = from ? dhakaDayStart(calendarDate(from, "from")) : undefined;
+  const end = to ? dhakaDayStart(addDays(calendarDate(to, "to"), 1)) : undefined;
+  if (from && to && from > to) throw invalidInput("from", "must not be after the end date");
+  return { start, end };
 }

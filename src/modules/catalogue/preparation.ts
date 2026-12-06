@@ -1,5 +1,5 @@
 import "server-only";
-import { inArray, type SQL, sql } from "drizzle-orm";
+import { desc, inArray, type SQL, sql } from "drizzle-orm";
 import type { Db } from "@/db/database";
 import { productMeasurements, productMedia, products, variants } from "@/db/schema";
 import { assertPermission, type Principal } from "../auth/principal";
@@ -39,16 +39,49 @@ export async function readinessFlags(db: Db, productIds: string[]): Promise<Map<
   return new Map(rows.map(({ id, ...flags }) => [id, flags as Record<PreparationItem, boolean>]));
 }
 
-export type PreparationOverview = { drafts: number; unmet: Record<PreparationItem, number> };
+/** What a draft needs to be published: the founder-stated items, and the rule's (without a rule, the proposed ones). */
+export function requiredItems(rule: { items: readonly string[] } | null): Set<PreparationItem> {
+  return new Set(READINESS_ITEMS.filter((i) => i.basis === "approved" || (rule ? rule.items.includes(i.id) : i.basis === "pending")).map((i) => i.id));
+}
 
-/** How many draft products do not yet meet each item. One query, read-only. */
+export type DraftRow = { id: string; nameEn: string | null; nameBn: string | null; updatedAt: Date; mediaId: string | null; missing: PreparationItem[] };
+
+/** The drafts changed last with what each still needs, and how many drafts need nothing more. Two queries, read-only. */
+export async function draftsInProgress(db: Db, principal: Principal, required: Set<PreparationItem>, limit = 6): Promise<{ complete: number; drafts: DraftRow[] }> {
+  assertPermission(principal, "catalog:write");
+  const flags = Object.fromEntries([...required].map((id) => [id, sql<boolean>`${MET[id]}`.mapWith(Boolean)])) as Record<PreparationItem, SQL<boolean>>;
+  const all = sql.join([...required].map((id) => MET[id]), sql` and `);
+  const rows = await db
+    .select({
+      id: products.id,
+      nameEn: products.nameEn,
+      nameBn: products.nameBn,
+      updatedAt: products.updatedAt,
+      mediaId: sql<string | null>`(select m.id from ${productMedia} m where m.product_id = ${sql.raw('"products"."id"')} order by m.position, m.created_at limit 1)`,
+      ...flags,
+    })
+    .from(products)
+    .where(sql`${products.status} = 'draft'`)
+    .orderBy(desc(products.updatedAt), desc(products.id))
+    .limit(limit);
+  const [{ complete }] = await db.select({ complete: sql<number>`count(*)`.mapWith(Number) }).from(products).where(sql`${products.status} = 'draft' and ${all}`);
+  return {
+    complete,
+    drafts: rows.map((r) => ({ id: r.id, nameEn: r.nameEn, nameBn: r.nameBn, updatedAt: r.updatedAt, mediaId: r.mediaId, missing: READINESS_ITEMS.map((i) => i.id).filter((id) => required.has(id) && !(r as unknown as Record<string, boolean>)[id]) })),
+  };
+}
+
+export type PreparationOverview = { drafts: number; published: number; unmet: Record<PreparationItem, number> };
+
+/** How many draft products do not yet meet each item, and how many products are published. One query, read-only. */
 export async function preparationOverview(db: Db, principal: Principal): Promise<PreparationOverview> {
   assertPermission(principal, "catalog:read");
-  const counts = Object.fromEntries(READINESS_ITEMS.map((i) => [i.id, sql<number>`count(*) filter (where not ${MET[i.id]})`.mapWith(Number)])) as Record<PreparationItem, SQL<number>>;
+  const draft = sql`${products.status} = 'draft'`;
+  const counts = Object.fromEntries(READINESS_ITEMS.map((i) => [i.id, sql<number>`count(*) filter (where ${draft} and not ${MET[i.id]})`.mapWith(Number)])) as Record<PreparationItem, SQL<number>>;
   const [row] = await db
-    .select({ drafts: sql<number>`count(*)`.mapWith(Number), ...counts })
+    .select({ drafts: sql<number>`count(*) filter (where ${draft})`.mapWith(Number), published: sql<number>`count(*) filter (where ${products.status} = 'published')`.mapWith(Number), ...counts })
     .from(products)
-    .where(sql`${products.status} = 'draft'`);
-  const { drafts, ...unmet } = row;
-  return { drafts, unmet: unmet as Record<PreparationItem, number> };
+    .where(sql`${products.status} in ('draft', 'published')`);
+  const { drafts, published, ...unmet } = row;
+  return { drafts, published, unmet: unmet as Record<PreparationItem, number> };
 }

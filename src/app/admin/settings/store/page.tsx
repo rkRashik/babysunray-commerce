@@ -11,6 +11,7 @@ import { AdminShell, Section, formatTime, noticeFor } from "../../_components/sh
 import { requireAdmin } from "../../_lib/session";
 import { updateSocialLinksAction, updateStoreIdentityAction } from "../actions";
 import { LogoSection } from "./logo-section";
+import { SettingsFrame } from "../_components/settings-frame";
 
 export const metadata = { title: "Store settings · Admin" };
 
@@ -76,7 +77,8 @@ export default async function StoreSettingsPage({ searchParams }: { searchParams
   const email = emailStatus();
 
   return (
-    <AdminShell title="Store settings" current="store" notice={noticeFor(done)}>
+    <AdminShell title="Store settings" current="store" notice={noticeFor(done)} description="Your shop's name, line, contact channels and logo, as customers see them.">
+      <SettingsFrame current="store" principal={principal}>
       {!schemaReady ? (
         <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           This database needs its latest update (migration 0021) before the store settings can be saved.
@@ -210,6 +212,7 @@ export default async function StoreSettingsPage({ searchParams }: { searchParams
           </details>
         ) : null}
       </Section>
+    </SettingsFrame>
     </AdminShell>
   );
 }

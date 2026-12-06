@@ -31,22 +31,45 @@ export function selfSignedCertificate(dir: string): { key: Buffer; cert: Buffer 
   return { key: readFileSync(path.join(dir, "key.pem")), cert: readFileSync(path.join(dir, "cert.pem")) };
 }
 
-/** A TLS front for the local server: forwards each request unchanged (Host included), marking it as https. */
+/**
+ * A TLS front for the local server: forwards each request unchanged (Host included), marking it as https. It holds a bounded
+ * number of connections to the server and keeps them, so a long run does not open (and leave in TIME_WAIT) one per request.
+ */
 export function tlsProxy(tls: { key: Buffer; cert: Buffer }, appPort: number): https.Server {
-  return https.createServer(tls, (req, res) => {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 64 });
+  const server = https.createServer(tls, (req, res) => {
     const upstream = http.request(
-      { host: "127.0.0.1", port: appPort, method: req.method, path: req.url, headers: { ...req.headers, "x-forwarded-proto": "https" } },
+      { agent, host: "127.0.0.1", port: appPort, method: req.method, path: req.url, headers: { ...req.headers, "x-forwarded-proto": "https" } },
       (answer) => {
         res.writeHead(answer.statusCode ?? 502, answer.headers);
         answer.pipe(res);
       },
     );
     upstream.on("error", () => {
-      if (!res.headersSent) res.writeHead(502);
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502);
       res.end();
+    });
+    // A browser that leaves before the answer is complete (navigating away, a cancelled prefetch) ends the server's half too;
+    // otherwise that connection stays half open for the rest of the run.
+    res.on("close", () => {
+      if (!res.writableFinished) upstream.destroy();
     });
     req.pipe(upstream);
   });
+  server.keepAliveTimeout = KEEP_ALIVE_MS;
+  server.on("close", () => agent.destroy());
+  return server;
+}
+
+/** Longer than any pause between two requests of a page; the server's own is longer still, so it never closes first. */
+const KEEP_ALIVE_MS = 30_000;
+
+/** Ends every open connection, then the server. */
+export async function closeProxy(proxy: https.Server): Promise<void> {
+  const closed = new Promise((r) => proxy.close(r));
+  proxy.closeAllConnections();
+  await closed;
 }
 
 /** Runs this checkout's (or `root`'s) Next.js CLI. */
@@ -71,7 +94,7 @@ export default async function prodSetup(): Promise<() => Promise<void>> {
   let nextEnvBefore: string | null = null;
   const teardown = async () => {
     if (child) stop(child);
-    if (proxy) await new Promise((r) => proxy?.close(r));
+    if (proxy) await closeProxy(proxy);
     rmSync(certDir, { recursive: true, force: true });
     rmSync(mediaDir, { recursive: true, force: true });
     if (nextEnvBefore !== null) writeFileSync(NEXT_ENV, nextEnvBefore);
@@ -104,7 +127,7 @@ export default async function prodSetup(): Promise<() => Promise<void>> {
     const code = await new Promise<number | null>((resolve) => build.on("close", resolve));
     if (code !== 0) throw new Error(`next build failed.\n${output}`);
 
-    child = run(["start", "--port", String(appPort), "--hostname", "127.0.0.1"], { ...env, NODE_ENV: "production" }, keep);
+    child = run(["start", "--port", String(appPort), "--hostname", "127.0.0.1", "--keepAliveTimeout", String(2 * KEEP_ALIVE_MS)], { ...env, NODE_ENV: "production" }, keep);
     proxy = tlsProxy(selfSignedCertificate(certDir), appPort);
     await new Promise<void>((resolve) => proxy?.listen(proxyPort, "127.0.0.1", resolve));
     await waitForServer(`http://127.0.0.1:${appPort}`, child, () => output);

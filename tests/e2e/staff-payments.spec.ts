@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedStorefrontProduct, signIn, testDatabase } from "./support";
+import { E2E_OWNER, clearSignInLimits, ensureZones, expectLabelledFields, expectNoAxeViolations, seedSku, seedStorefrontProduct, signIn, testDatabase, acceptConfirmations } from "./support";
 
 // Staff & access and manual advance payments (ADR-0013) in real browsers against the real server, Better Auth and
 // PostgreSQL: the Owner invites Orders Staff, the invitation is accepted in another browser, staff see only their pages
@@ -24,7 +24,7 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ page }) => {
   await clearSignInLimits();
-  page.on("dialog", (dialog) => void dialog.accept());
+  await acceptConfirmations(page);
 });
 
 test("the Owner invites Orders Staff, who join with their own password and see only their pages", async ({ page, browser }) => {
@@ -63,24 +63,54 @@ test("the Owner invites Orders Staff, who join with their own password and see o
   await staff.getByLabel("Email").fill(email);
   await staff.getByLabel("Password").fill(STAFF_PASSWORD);
   await staff.getByRole("button", { name: "Sign in" }).click();
-  await expect(staff).toHaveURL(/\/admin$/);
+  await expect(staff).toHaveURL(/\/admin\/dashboard$/);
   await expect(staff.getByTestId("admin-role")).toHaveText("Orders Staff");
+  // Their dashboard: order work only, no money figures, catalogue summary or settings.
+  await expect(staff.getByRole("region", { name: "Needs attention" })).toBeVisible();
+  await expect(staff.getByTestId("business-summary")).toHaveCount(0);
+  await expect(staff.getByTestId("money-outstanding")).toHaveCount(0);
+  await expect(staff.getByRole("link", { name: "New order" })).toBeVisible();
+  await expect(staff.getByRole("link", { name: "Add product" })).toHaveCount(0);
   const nav = staff.getByRole("navigation", { name: "Admin" });
   await expect(nav.getByRole("link", { name: "Orders" })).toBeVisible();
-  for (const hidden of ["Staff & access", "Payment methods", "Store settings", "Exports", "Reports", "Dashboard"]) await expect(nav.getByRole("link", { name: hidden })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Dashboard" })).toBeVisible();
+  for (const hidden of ["Staff & access", "Payment methods", "Store settings", "Exports", "Reports"]) await expect(nav.getByRole("link", { name: hidden })).toHaveCount(0);
   // Typing an Owner page's address is refused on the server, not only hidden.
   for (const path of ["/admin/staff", "/admin/settings/payments", "/admin/settings/store", "/admin/exports"]) {
-    await staff.goto(path);
-    await expect(staff.getByRole("heading", { name: "This page could not be shown" }), path).toBeVisible();
+    const refused = (await staff.goto(path))!;
+    expect(refused.status(), path).toBe(403);
+    // The refused page's response carries nothing of the page: not the Owner's address (Staff & access lists it), no setting form.
+    const body = await refused.text();
+    expect(body, path).not.toContain(E2E_OWNER.email);
+    expect(body, path).not.toContain("Create invitation link");
+    expect(body, path).not.toContain("Recent exports");
+    await expect(staff.getByRole("heading", { name: "This page is not part of your role" }), path).toBeVisible();
+    await expect(staff.getByText("Your role, Orders Staff, does not include this page."), path).toBeVisible();
+    await expect(staff.getByRole("heading", { name: /went wrong/ }), path).toHaveCount(0);
   }
+  // Stock is readable for answering customers, but the receive and adjust forms are not offered to this role.
+  const sku = await seedSku(2);
+  await staff.goto(`/admin/skus/${sku}`);
+  await expect(staff.getByTestId("on-hand")).toHaveText("2");
+  await expect(staff.getByRole("region", { name: "Receive stock" })).toHaveCount(0);
+  await expect(staff.getByText("Adjust stock")).toHaveCount(0);
 
   // The Owner sees the new person, with the history naming who did what; disabling signs them out at once.
   await page.reload();
   const member = page.getByTestId("staff-member").filter({ hasText: email });
   await expect(member.getByTestId("staff-role")).toHaveText("Orders Staff");
   await expect(page.getByTestId("access-history")).toContainText("accepted the invitation as Orders Staff");
-  await member.locator("summary").click();
-  await member.getByRole("button", { name: "Disable access" }).click();
+  await member.getByRole("button", { name: /^Manage access/ }).click();
+  const manage = page.getByRole("dialog", { name: /^Manage E2E Orders Staff's access/ });
+  await manage.getByLabel("Role").selectOption("inventory");
+  await manage.getByRole("button", { name: "Change role" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Role changed" })).toBeVisible();
+  await expect(member.getByTestId("staff-role")).toHaveText("Inventory Staff");
+  await expect(page.getByTestId("access-history")).toContainText("from Orders Staff to Inventory Staff");
+  // The Owner's own row offers no access change at all.
+  await expect(page.getByTestId("staff-member").filter({ hasText: "(you)" }).getByRole("button", { name: /^Manage access/ })).toHaveCount(0);
+  await member.getByRole("button", { name: /^Manage access/ }).click();
+  await page.getByRole("dialog", { name: /^Manage E2E Orders Staff's access/ }).getByRole("button", { name: "Disable access" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Access disabled" })).toBeVisible();
   await staff.goto("/admin/orders");
   await expect(staff).toHaveURL(/\/admin\/login$/);
@@ -111,7 +141,7 @@ test("bKash advance payment: the Owner sets it up, a shopper pays, sends the ID,
 
   // A published product and a separate shopper in founder acceptance (the test database is marked staging).
   const product = await seedStorefrontProduct();
-  await page.goto(`/admin/products/${product.productId}`);
+  await page.goto(`/admin/products/${product.productId}/publish`);
   await page.getByRole("button", { name: "Mark the current content as reviewed" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review recorded" })).toBeVisible();
   await page.getByRole("button", { name: "Publish to the shop" }).click();

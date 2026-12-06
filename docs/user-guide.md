@@ -49,13 +49,15 @@ On a **phone**, the most used pages are at the bottom of the screen: **Dashboard
 
 | Menu group | What's inside |
 |---|---|
-| **Daily work** | Dashboard, Orders, Products, Stock counts |
-| **Catalogue** | Catalogue checklist, Product reviews, Categories, Photo storage |
+| **Daily work** | Dashboard, Orders, Products, Inventory, Never stocked, Stock counts |
+| **Catalogue** | Categories, Catalogue checklist, Product reviews, Bulk import |
 | **Money and records** | Reports, Exports |
-| **Opening the shop** | Storefront preview, Policies, Shop acceptance, Launch readiness |
-| **Settings** | Store setup, Store settings, Delivery charges, Publication requirements, Account security |
+| **Launch and setup** | Store setup, Storefront preview, Policies, Shop acceptance, Launch readiness |
+| **Settings** | All settings, Store settings, Delivery charges, Payment methods, Publication requirements, Staff & access, Account security, Photo storage |
 
-On a computer, **Opening the shop** and **Settings** are folded, because you use them less often. Click the group's name to open it. When you are on one of their pages, the group stays open. On a phone, **Menu** lists every page in two columns, grouped the same way.
+On a computer, **Launch and setup** and **Settings** are folded, because you use them less often. Click the group's name to open it. When you are on one of their pages, the group stays open. **Preview shop**, at the bottom of the menu, opens the storefront preview from any page. On a phone, **Menu** lists every page in two columns, grouped the same way.
+
+Everyone signs in to the **Dashboard**. It shows each person only what their role allows: the Owner sees orders, money, the catalogue and stock; Orders Staff see the order work; Catalogue Staff see the catalogue; Inventory Staff see stock and stock counts.
 
 **A yellow "Test database (staging)" bar** at the top of every page means this Admin is connected to the test database. Orders, customers and money figures there are test data, not your shop's real sales.
 
@@ -69,40 +71,23 @@ On a computer, **Opening the shop** and **Settings** are folded, because you use
 
 Start every day on the **Dashboard**.
 
-![The dashboard](images/dashboard.png)
+The dashboard answers three questions: what to do next, how the business is doing, and what needs you.
 
-The dashboard shows what needs you, most urgent first:
+- **Orders to move** (the strip at the top): how many orders are to verify, pack, dispatch, in transit or coming back. Press one to open that list. **Picking list** prints what to pack.
+- **Business** covers **Today**, **7 days** or **30 days**. The small text under a figure is the same figure for the days before.
+  - **Money received**: cash-on-delivery money couriers settled to you, plus advance payments you verified, less verifications you undid. COD a courier has collected but not settled is not in it.
+  - **Orders placed**: how many, with their order value. This is not money received: an order can still be cancelled or returned.
+  - **Refunds paid**: refunds you recorded, on their own; they are not taken off money received.
+  - The chart shows money received or orders placed day by day; **Show the figures** lists every number. **What these figures mean** explains each one.
+- **Expected, not received**, as of now, less what is already collected or paid in advance: confirmed orders not sent, orders with couriers, delivered orders whose collection is not recorded, and money couriers collected but still hold. It is **not guaranteed**: an order can be cancelled, refused or come back. Only the amount held by couriers has been paid by customers. **Advance refunds owed** is what you must pay back. **Records agree** means the payment records and the orders' totals match.
 
-```
-┌──────────────────────────────────────────────┐
-│  NEEDS ATTENTION                             │  ← each line says why, and has a button
-│  • Orders past the verification deadline     │     that takes you there
-│  • Cancellation requests                     │
-│  • Orders to verify                          │
-│  • SKUs out of stock                         │
-├──────────────────────────────────────────────┤
-│  ORDERS IN PROGRESS                          │  ← then pack, send and collect
-│  To pack · To dispatch · In transit          │
-│  Returning (RTO) · COD to collect ·          │
-│  Not settled by courier                      │
-└──────────────────────────────────────────────┘
-```
+There is no profit figure: the system does not record what your stock cost you.
 
-Under **Needs attention**, each line tells you what happened, why it matters, the oldest orders, and has a button to the right list (for example **Verify orders**). Urgent lines (late orders, cancellation requests, a zone without a charge) have a dark button; the others an outlined one. If nothing is listed, nothing needs you right now. A delivery zone without a charge, and returned items waiting for inspection, also appear here. The time the figures were read and **Refresh** sit beside the *Needs attention* heading.
+Under **Needs attention**, **Now** lists what cannot wait (late orders, payments to verify, cancellation requests, refunds to pay, a delivery area without a charge) and **When you can** the rest (returns, published sizes with none available, counts in progress, setup steps). Press a line to open it. If nothing is listed, nothing needs you now.
 
-**Orders in progress** shows how many orders are in each step of the day's work. Press anywhere on a card to open that list. These are order counts, not sales: money counts only once you record that it was collected and settled.
+**Recent orders** shows the newest orders. **Stock** shows what is available, reserved and on hand, with three lists: **None available** (stocked before), **Low** (choose at most 3, 5 or 10) and **Never stocked**. **Receive** opens the size's own page; the dashboard changes no stock.
 
-Under **Stock availability**, **At most 3 / 5 / 10 available** show the items running low in one press; any other number can be typed in the box. This is only a view: the system sets no low-stock level.
-
-A simple daily rhythm:
-
-1. **Call** customers in *Orders to verify* and confirm their orders.
-2. **Pack** the orders in *To pack*.
-3. **Dispatch** the packed parcels with the courier.
-4. **Record** deliveries and COD money as the courier reports them.
-5. Glance at **Stock availability** at the bottom — it lists items that have run out.
-
-The buttons at the top (**Add product**, **New order**) and the shortcuts below the order counts (**Picking list**, **Reports and COD reconciliation**, **Stock counts**) take you straight to common work. Press **Refresh** at any time to see the latest numbers.
+Orders Staff see lists of orders to verify, pack and dispatch; Catalogue Staff see the drafts to continue and what drafts still miss; Inventory Staff see stock, the latest movements and stock counts.
 
 ---
 
@@ -126,9 +111,11 @@ Use the **Search orders** box. You can type:
 - the customer's full mobile number — `01712 345678`, `+8801712345678` (Bangla digits work too)
 - part of the customer's name
 
-The list updates as you type. While a phone number is only partly typed, a grey note says to keep typing: a phone number is found once all 11 digits are in. The chips under the search box (**To verify**, **To pack**, **To dispatch** …) show one group at a time, with a count on each.
+The list updates as you type. While a phone number is only partly typed, a grey note says to keep typing: a phone number is found once all 11 digits are in. **Placed from** and **Placed until** show the orders of chosen days (Bangladesh dates), and **Order status** one status.
 
-On a computer each row shows the order number (with how it came in and when), the customer, the total, a **Status** column and the next step. The Status column lists the order's separate states one under the other — the order, its packing and delivery, the payment (for example **COD to collect**) and any return — so you see them all without scrolling sideways.
+The **queues** show one group at a time, with a count on each: *Overview* (All orders, Needs attention), *Order work* (To verify, To pack, To dispatch, In transit, Returning) and *Money* (COD to collect, and for you alone Payments to verify, Not settled, Closed not collected, Refunds due). On a wide screen they are a column beside the list; on a laptop they sit above it; on a phone they are one row you can swipe.
+
+Each row shows the order number (with how it came in and when), the customer, its states, the total and the next step. The states sit side by side, each its own word: a pending order shows *Pending verification*; a confirmed one shows its packing or delivery (*Not packed*, *Packed*, *Dispatched*, *Delivered*), the payment (for example *৳ 1,510 to collect*) and any return. Red notes under the number say what cannot wait: *Overdue by …*, *Cancellation requested*, *Closed before it was paid*.
 
 > Customer names and phone numbers are never shown in the page address, so they don't end up in your browser history.
 
@@ -154,16 +141,16 @@ Important questions are asked before anything happens. Press **Cancel** if you'r
 
 ### The full order page
 
-Open an order by its number. On a computer the page has two columns: the work on the left, the customer on the right. On a phone everything is in one column, with the customer right after the next step.
+Open an order by its number. Under the title: how it came in, when, how it is paid and its total. On a computer the page has two columns: the work on the left, the customer on the right. On a phone everything is in one column, with the customer right after the next step.
 
 | Card | What it shows |
 |---|---|
-| **Status** | A progress strip (Verified, Packed, Dispatched, Delivered or Returned to sender, Closed) with the next step marked, then the four separate statuses: order, fulfilment (packing and delivery), payment and return. They are never merged into one. Cancelled and expired orders show no strip. |
-| **Next step** | The steps possible now, as buttons. **Cancel order** and **Mark returned to sender** sit apart, under *If the order cannot go ahead*. |
+| **Next step** | First on the page: a progress strip (Verified, Packed, Dispatched, Delivered or Returned to sender, Closed) with the next step marked, the four separate statuses (order, fulfilment, payment, return; never merged), one sentence saying what to do, and the buttons for it. A customer's cancellation request is decided here. **Cancel order** and **Mark returned to sender** sit apart, under *If the order cannot go ahead*, and ask first. Cancelled and expired orders show no strip. |
 | **Customer and delivery** | Name, phone, address and delivery zone. **Call** opens your phone's dialler; **Copy** puts the phone or address on your clipboard (for the courier's form or WhatsApp). The print button makes the packing and shipping document. |
 | **Items** | What was ordered, at the price it was ordered at, and the expected COD. On a phone each item is a small card with the same figures. |
-| **Cash on delivery** | The money for this order (see section 7). **Record a payment** opens the form; it opens by itself when a delivered order has nothing collected yet. |
-| **Returns and exchanges** | Open requests and their next step. **Record a return or exchange** opens the form while the return window is open. |
+| **Cash on delivery** | The money for this order (see section 7). Before dispatch it is one sentence: what the courier will collect. **Record a payment** opens its form in a window over the page; it is the dark button when a delivered order has nothing collected yet. A cancelled order or a parcel that came back says *Not owed*. |
+| **Returns and exchanges** | Open requests and their next step. **Record a return or exchange** opens its form while the return window is open. When staff mark returned goods received with a shipping cost, they are asked to check the amount first: only you see it afterwards, and staff see *cost recorded*. |
+| **Inspection** | Returned pieces waiting to be checked. **Passed: back to stock** asks first, then puts them back on hand; **Failed** keeps them out. |
 | **History** | Everything that happened, oldest first; the latest step is marked. |
 
 ### Late orders (past 24 hours)
@@ -200,30 +187,34 @@ On the full order page you can create a **tracking link** for the customer. Copy
 
 ### Adding a product
 
-![New product form](images/new-product.png)
-
 1. Go to **Products → Add product**.
-2. Type the **name** first. There are two tabs:
-   - **English** — name and description in English
-   - **Bangla** — নাম ও বিবরণ বাংলায়
-3. The **web address** of the product is made automatically from the name. You can change it under **Web address (advanced)**, but usually you don't need to.
-4. Press **Create draft**.
+2. Type the **name** in English and Bangla (নাম). One of the two is enough to start.
+3. Choose a **category**, or press **New category** to make one; what you typed stays.
+4. The **web address** is made from the name. You can change it here, but not after the product is created.
+5. Press **Create draft**.
 
 A new product is a **draft** — customers can't see it yet.
 
 ### Finishing the product
 
-The product's page starts with an **overview**: the first photo, whether customers can see the product, how many variants it has, the units on hand and available, and **the one thing to do next**, with a button that goes straight there (for example *Next: add a product photo* with **Add photos**, or *Next: add the size chart measurements* with **Add measurements**). **See all** lists everything still needed. The row of buttons under it jumps to each part of the page, in the order they appear:
+The product's page opens on an **overview**: its photo, price, sizes, stock and **the one thing to do next**. Each part of the product is its own page. On a computer the parts are listed beside the work; on a phone the overview lists them and **Overview** brings you back.
+
+Changes are saved with **Save** at the top, which also says whether anything is unsaved. If you leave with unsaved changes you are asked first.
 
 | Part | What to do |
 |---|---|
-| **Photos** | Upload photos and describe each one in English and Bangla. They come first: they are what customers look at first. |
-| **Size chart** | Measurements in centimetres for each size |
-| **Variants and stock** | Each size/colour is a *variant* with its own code (SKU) and price. On a phone each variant is a card with its available, reserved and on-hand units and a **Stock** button. **Add a variant** opens the form (it is already open for a product with no variants). Click a SKU to receive or adjust its stock. |
-| **Publishing** | Three steps: complete the information, mark it reviewed, publish. A finished step shows a tick. In the checklist, what is still missing is listed; what is done folds into one **N done** line you can open. |
-| **Details** | Description, fabric, care instructions, size guidance, category — change them with **Edit details** at the top. If you type something and try to leave without saving, you are asked first. |
+| **Name and description** | Name, description, size or age guidance, category, featured. |
+| **Photos** | Press **Add photo** for each one and say what it shows in English and Bangla. The first is the **Main photo**. The arrows under a photo change the order. **Edit** opens one photo: its descriptions, **Make this the main photo**, replace and remove. |
+| **Sizes and stock** | Tick the sizes, type the colour and price, press **Add rows**, then type the **starting stock** of each (0 if there is none yet). **Save** asks you to confirm the pieces before they are received. Each size gets its own code (SKU): you can change it before saving, never after. Later, **Receive** adds stock, and the pencil changes a draft's size, colour or price. **Deactivate** stops selling a size and cannot be undone. |
+| **Fabric and care** | Fabric and care in both languages, and your confirmation of the fabric. |
+| **Size chart** | Measurements in centimetres for each size. Press **+ Chest** (and so on) to add what you measure. Removing a measurement that has values asks first, and nothing is deleted until you save. |
+| **Review and publish** | Two steps, **Review** and **Publish**, with what is still needed (each with **Fix**) and the content itself. |
 
-**Archive this product** is at the bottom, behind its own button, because it cannot be undone here.
+**Archive product** is in the **More** menu (three dots), because it cannot be undone here.
+
+**If the connection drops while saving sizes or stock**, the page says it could not confirm what was saved. Press **Check what was saved**. If it was not, **Save again** is safe: nothing is counted twice.
+
+**Stock words:** an *active* size can be sold once the product is published. *On hand* is what you have, *reserved* is held for orders, *available* is the rest. *Never stocked* means no stock was ever recorded for that size; it is fine to leave a size at 0. **Never stocked** in the menu lists those sizes.
 
 > **Fabric:** only write what you can prove (the care label or the supplier's paper). Avoid words like "organic" or "100% safe" without proof. Tick the confirmation box once it's correct.
 
@@ -235,11 +226,11 @@ On the product list, each draft shows either **Information complete** or **N mis
 
 ### Publishing
 
-Follow the three steps in the product's **Publishing** card:
+In **Review and publish**:
 
-1. Complete what the checklist asks for.
+1. Complete what is listed under **Still needed**.
 2. Press **Mark the current content as reviewed**.
-3. Press **Publish to the shop**. Until it is possible, the card lists exactly what is still needed.
+3. Press **Publish to the shop**. It appears when nothing is missing.
 
 Publishing only works when everything your **Publication requirements** ask for is filled in. You can **Withdraw from the shop** a published product at any time — it becomes a draft again.
 
@@ -262,12 +253,16 @@ On a computer, tick several draft products. You can then:
 
 ## 6. Stock
 
+**Inventory** (menu: Daily work) lists every size of every product, product by product, with **On hand**, **Reserved** and **Available** and its state in words: *In stock*, *Low* (you choose what low means: 3, 5 or 10 or fewer), *None available* (stocked before, nothing free now; *All reserved* when every piece is held for orders), *Never stocked* (no stock record at all: not the same as sold out, and not a task by itself) and *Size deactivated* or *Product archived* (not for sale). Returned pieces waiting for inspection are counted apart: they are not on hand until they pass. Search by product name or SKU; the buttons above the list show one state at a time. **Receive** opens the same receiving panel as on the product's page. The list shows at most 2,000 sizes at once; if more match, a line under it says how many it shows of how many, and the totals and the counts on the buttons still cover every size. Search or choose a state to find the others.
+
 Every variant has its own stock page (click its code, the SKU).
 
 | Action | When |
 |---|---|
 | **Receive stock** | New goods arrived from the supplier |
-| **Adjust stock** | Something was damaged, lost or miscounted (a reason is required) |
+| **Adjust stock** | Something was damaged, lost or miscounted (a reason is required). It is a correction, so it waits behind its own button under **Receive stock**. |
+
+Only people whose role may receive or adjust stock see these forms; Orders Staff see the figures and the history only.
 
 The stock page shows three numbers, each with its meaning under it:
 
@@ -279,7 +274,7 @@ The **movement history** lists every change with who made it, in plain words (*R
 
 ### Counting your stock
 
-Once in a while, do a **Stock count** (menu: Daily work → Stock counts). Print the count sheet, count the items, type the numbers, review the differences, and apply. Every difference is saved with a reason.
+Once in a while, do a **Stock count** (menu: Daily work → Stock counts). Press **Start count**, choose every SKU or a list, print the count sheet, count the items and type the numbers: the difference with the system shows as you type. **Save counts** keeps your progress; a count in progress is listed at the top of the Stock counts page with **Resume**. Review the differences on the right and **Apply corrections** with a reason (you or a Store Manager; Inventory Staff count but do not apply). **Discard count** closes it without changing stock.
 
 ---
 
@@ -298,6 +293,10 @@ On the full order page, the **Cash on delivery** card shows four figures, each w
 - **Collected** — the courier collected cash from the customer
 - **Settled** — the courier paid that money to you
 - **Deducted** — the courier kept part of it (their fee)
+
+**What is owed.** A cancelled order, or a parcel the customer refused or that came back undelivered, owes nothing: its money boxes say *Not owed* (a refund is due only if you had received money for it). A delivered order whose every item came back with money still unpaid is marked *Returned, ৳ … unresolved*: it is not ordinary COD to collect, and what is owed is your decision (nothing is written off by itself).
+
+**An order is not closed while money is still to collect.** After delivery, **Close order** appears only once the full amount is collected or verified, and everything collected is settled or recorded as kept by the courier. An older order that was closed without its money stays in **COD to collect** and shows under **Needs attention** (*closed order with money still to collect*) and in the **Closed, not collected** queue. Open it, check the courier's statement or your account, and record what really arrived, with its date. If it never arrived, leave it: nothing is marked as received by itself.
 
 > **Delivered is not the same as paid.** An order can be delivered while the money is still with the courier. The **COD to collect** and **Not settled** chips on the Orders page show exactly these.
 
@@ -334,7 +333,9 @@ Go to **Reports**. Pick a quick range (**Today**, **Last 7 days**, **This month*
 The figures at the top are in two groups, so order activity is never mistaken for money:
 
 - **Orders placed (activity, not money)** — how many orders came in and what they are worth.
-- **Money recorded** — what the courier collected, what was settled to you and what you refunded, by the date you entered each payment.
+- **Money recorded** — what the courier collected, what was settled to you, refunds you paid and advance payments you verified (less any you undid), by the date you entered each payment. Only you see this group.
+
+The dates are Bangladesh dates, both included; **Figures as of** says when they were read, and **Refresh** reads them again.
 
 **What these words mean**, under the figures, explains each money word in one line.
 
@@ -344,25 +345,29 @@ The report has three tabs:
 |---|---|
 | **Orders & performance** | How many orders, by source and status |
 | **COD & reconciliation** | Money collected, settled and still with the courier, plus every order with COD still open |
-| **Inventory & costs** | Stock received and sent, return and RTO costs |
+| **Inventory & costs** | **Stock now** (available to sell, on hand, reserved, awaiting inspection), stock received and sent, return and RTO costs |
 
 > "Order value" is the total of orders placed — **not profit**. Cancelled and unverified orders are included.
 
-If the reconciliation check ever turns red, the payment records don't match — don't rely on the COD numbers until it's fixed.
+The reconciliation keeps apart what is expected (not money yet), what the courier holds, and what you owe customers: **Owed by you to customers** is advance money to pay back on cancelled or returned orders. An order whose every item came back with money still unpaid has its own line (*unresolved*). If the reconciliation check ever turns red, the payment records don't match — don't rely on the COD numbers until it's fixed.
 
 **Printing:** press **Printable reconciliation** for an A4 copy.
 
-**Exports:** **Exports** gives you Excel, CSV or JSON files of orders, products or stock. In the dataset list, the ones marked *contains customer contact details* hold names, phone numbers and addresses: keep those files private and delete them when done. **Show all datasets** explains what each one holds.
+**Exports:** **Exports** gives you Excel, CSV or JSON files of orders, products, stock or money. Choose a dataset: **About this export** beside the form says what it holds, whether it has customer names, phone numbers and addresses (keep those files private and delete them when done), and which filters apply; filters that do not apply are greyed out. **Download** saves the file at once; nothing is kept on the server, and **Recent exports** lists each one with its filters. If an export cannot be made, a red message says why and no file is saved. Only you can export.
 
 On the **Orders & performance** tab, the bar shows orders by status; **Show the detail tables** opens the counts by source and by each status.
 
-On a phone the tabs are called **Orders**, **COD** and **Inventory**, and each order with COD still open is a small card with all six amounts (total, to collect, collected, held by the courier, settled, kept by the courier).
+On a phone the tabs are called **Orders**, **COD** and **Inventory**. Each order with COD still open is a small card showing what is still open (**To collect** and **Held by courier**); **Every amount** on the card shows the rest (total, paid in advance, collected, settled, kept by the courier). The first 20 orders are shown; **Show the other … orders** lists the rest. The totals above always cover every order.
+
+**To collect** is the order's total less what the courier collected and less the advance payments you verified. A fully prepaid order has nothing to collect and is not on the list; if you undo a verification after it was sent, that amount appears there.
 
 ---
 
 ## 10. Shop settings
 
-Do these once, from **Settings → Store setup** (it shows a checklist):
+**Settings → All settings** shows every setting with its state (for example *Name and contact set*, *Cash on delivery only*); press one to open it. On each settings page the list of settings stays beside the page, so the next one is one press away. For a new shop, **Launch and setup → Store setup** lists what to do in order.
+
+The settings:
 
 | Setting | Why |
 |---|---|
@@ -372,6 +377,7 @@ Do these once, from **Settings → Store setup** (it shows a checklist):
 | **Policies** | Your delivery, return and privacy policies, in English and Bangla. The page starts with all four policies and their state; choose one to write, review or publish it |
 | **Publication requirements** | What every product must have before customers can see it |
 | **Account security** | Recovery codes |
+| **Photo storage** | Whether every product photo is stored, and how photos are backed up |
 
 > If the menu shows **"Your store — Set store name"**, your shop's name hasn't been entered yet. Click it to add it.
 
@@ -402,6 +408,12 @@ This card explains the two emails customers receive when they make an account wi
 
 Customers never need an email account to order.
 
+### Photos and backups
+
+**Settings → Photo storage** checks, when you open it, that every product photo still has its stored file, unchanged, and says so in one line with the figures beside it. If a photo is missing or changed, restore it from your photo backup.
+
+Photo backups are made on your own computer and locked with your passphrase; Admin never sees them, so the page shows no *last backup* date and cannot tell you whether a backup works. A backup is trusted only after its check (it opens the backup and compares every photo). Restoring is done by you or the person who set up your website, into an empty folder, never from Admin.
+
 ---
 
 ## 11. What your customers see
@@ -414,9 +426,10 @@ Customers never need an email account to order.
 
 > Until you officially launch, the shop is closed to the public. You can see it safely through **Storefront preview** or **Shop acceptance**.
 
-The pages under **Opening the shop** help you get ready:
+The pages under **Launch and setup** help you get ready:
 
-- **Launch readiness** starts with how many things keep public checkout closed, each with its next step. Every section shows a count of its checks by status (for example *2 incomplete, 3 ready*) before the details.
+- **Storefront preview** opens the shop as customers will see it, drafts included, in English or Bangla, with links to the home page, the product list and the bag. It says plainly what is real (your products, prices, stock and delivery charges) and what is only a simulation (checkout records no order, takes no money and changes no stock). To check a phone, open it on your phone.
+- **Launch readiness** starts with a row of counts: launch blockers (what keeps public checkout closed), decisions waiting for you, incomplete work, checks not yet proven on the live site, and checks that are ready. Press a count to see only those checks. Then come the blockers and **Waiting for your decision**, each decision linking to its check. A section with work or a decision in it is open; a section with nothing to do or decide is folded, and pressing its name shows its checks. Each check says what it rests on and what comes next. Nothing on the page can open the shop.
 - **Shop acceptance** shows what matters for a test run on the test database; settings for the person who sets up the website are under *Technical details*.
 
 ---
@@ -443,7 +456,8 @@ The pages under **Opening the shop** help you get ready:
 | A search says "expired" | Searches are forgotten after 15 minutes for privacy. Just search again |
 | Orders can't be taken for an area | Set its charge in **Delivery charges** |
 | Forgot password | Owner: use a recovery code at **/admin/recover**. Staff: the Owner sends a set-password link from **Staff & access** |
-| A staff member sees "This page could not be shown" | Their role does not include that page. Change their role if they need it |
+| A staff member sees "This page is not part of your role" | Their role does not include that page. Change their role if they need it |
+| Anyone sees "Something went wrong showing this page" | An unexpected problem, not a permission. Press **Try again**; if it keeps happening, give the reference it shows to whoever looks after your website |
 | A customer says they paid | Open **Payments to verify**, check your account, then verify or reject |
 | "This transaction reference is already verified" | That transfer already counts on an order. Check the statement: one transfer counts once |
 | The page looks out of date | Press **Refresh** (Dashboard, Reports) or reload the page |
@@ -454,31 +468,31 @@ The pages under **Opening the shop** help you get ready:
 
 You can give other people their own Admin accounts. Each person signs in with **their own email and password**; you never share yours, and you never see theirs.
 
-**Choose a role.** A role decides what someone can see and change. The page **Settings → Staff & access** explains each one under *What each role can do*:
+**Choose a role.** A role decides what someone can see and change. The page **Settings → Staff & access** explains each one under *What each role can do* (on a phone, press **What it can and cannot do** under a role for its full lists):
 
 | Role | Can | Cannot |
 |---|---|---|
 | **Owner** (you) | Everything | — |
-| **Store Manager** | Products and photos, product reviews, stock (receiving, counts, adjustments), everyday orders, dashboard and reports | Money, refunds, return decisions, publishing, settings, payment methods, staff, exports |
+| **Store Manager** | Products and photos, product reviews, stock (receiving, counts, adjustments), everyday orders, dashboard, and order, fulfilment and stock reports | Settlements, advance payments, refunds and the COD reconciliation (only you see them); recording money, return decisions, publishing, settings, payment methods, staff, exports |
 | **Orders Staff** | See orders and the customer details needed to deliver them; create assisted orders; confirm, pack, dispatch, record delivery; cancel unpaid orders; record return requests; send tracking links | Mark money received, verify payments, refunds; change products, prices or stock; settings; staff |
 | **Catalogue Staff** | Create and edit draft products, photos, categories, size charts and variants; check readiness | Review or publish products; see orders; stock changes; settings |
 | **Inventory Staff** | Look up products and stock, receive stock, start stock counts and enter what they counted | Apply a count or adjust stock (a Manager or you do that); orders; settings |
 
-The menu only shows each person the pages they may use. If they type the address of another page, they see *This page could not be shown*: the check happens on the server, not just in the menu.
+The menu only shows each person the pages they may use. If they type the address of another page, they see *This page is not part of your role*, which names their role and offers their dashboard; nothing from that page is shown. The check happens on the server, not just in the menu.
 
 **Invite someone**
 
 1. Open **Settings → Staff & access**.
-2. Under **Invite someone**, type their email and choose a role, then press **Send invitation**.
+2. In **Invite someone**, beside the list of people, type their email and choose a role, then press **Send invitation**.
 3. If email is set up, they receive a link by email. If not, the page shows the link **once**: copy it and send it to them privately (for example in WhatsApp). The link works **once, for 72 hours**.
 4. They open the link, type their name and choose a password (at least 15 characters), then sign in at **/admin** like you.
 
 Sending a new invitation to the same address stops the old link. You can **Revoke** an unused link under *Invitations and links*.
 
-**Change someone's access.** Under *People with access*, open **Manage …'s access**:
+**Change someone's access.** Under *People with access*, press **Manage access** on their row. A window opens with:
 
 - **Change role** — takes effect on their next page.
-- **Disable access** — signs them out everywhere at once; they cannot sign in until you **Re-enable access**. Use this the day someone leaves.
+- **Disable access** — asks first, then signs them out everywhere at once; they cannot sign in until you **Re-enable access**. Use this the day someone leaves.
 - **Sign out everywhere** — ends their sessions (for example a lost phone); their password still works.
 - **Email (or create) a set-password link** — for a forgotten password. Their old password keeps working until they use the link.
 

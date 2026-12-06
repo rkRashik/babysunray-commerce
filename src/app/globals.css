@@ -1179,7 +1179,7 @@
   .of .of-nav-link:focus-visible {
     outline-color: var(--color-sf-sun-glow);
   }
-  /* The phone's bottom bar and its Menu (shell.tsx, admin-menu.tsx): icon and word together, the current item capped in amber. */
+  /* The phone's bottom bar and its Menu (shell.tsx, shell-client.tsx): icon and word together, the current item capped in amber. */
   .of {
     --of-bar-h: 4.25rem;
   }
@@ -1388,6 +1388,9 @@
     background: #fbf1df;
   }
   .of .of-scrollarea-inner {
+    /* Positioned, so absolutely placed content (screen-reader-only text in a cell) is clipped here too and never
+       widens the page. */
+    position: relative;
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -1584,7 +1587,9 @@
     color: var(--color-gray-500);
     opacity: 1;
   }
-  html:has(.of) {
+  /* A focused field never stops under the bottom bar. */
+  html:has(.of),
+  html:has(.ad) {
     scroll-padding-bottom: calc(var(--of-bar-h, 4.25rem) + 1.5rem);
   }
   .of .of-check {
@@ -1880,13 +1885,549 @@
     border-color: #ecd39f;
     background: var(--color-sf-warn-soft);
   }
+  /* A strip of figures inside one card, separated by hairlines (dashboard.tsx): two columns on a phone, one row on a desktop. */
+  .of .of-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--color-gray-200);
+  }
+  .of .of-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem 1.25rem 1.125rem;
+    border-bottom: 1px solid var(--color-gray-200);
+  }
+  .of .of-metric:nth-child(odd) {
+    border-right: 1px solid var(--color-gray-200);
+  }
+  .of .of-metric dt {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-gray-600);
+  }
+  .of .of-metric dd {
+    font-size: 1.625rem;
+    font-weight: 750;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .of .of-metric .of-metric-note {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--color-gray-600);
+  }
+  @media (min-width: 64rem) {
+    .of .of-metrics {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .of .of-metric {
+      padding: 1.125rem 1.5rem 1.25rem;
+      border-bottom: 0;
+      border-right: 1px solid var(--color-gray-200);
+    }
+    .of .of-metric:last-child {
+      border-right: 0;
+    }
+  }
+  /* Orders in progress: the stages side by side in one card, an empty stage quiet. */
+  .of .of-pipeline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--color-gray-200);
+  }
+  @media (min-width: 40rem) {
+    .of .of-pipeline {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .of .of-pipeline > li {
+    border-bottom: 1px solid var(--color-gray-200);
+    border-right: 1px solid var(--color-gray-200);
+    margin: 0 -1px -1px 0;
+  }
+  .of .of-pipeline-cell {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.875rem 1.25rem 1rem;
+    color: inherit;
+    text-decoration: none;
+    transition: background-color 140ms ease;
+  }
+  .of a.of-pipeline-cell:hover {
+    background: #fdfaf5;
+  }
+  .of a.of-pipeline-cell:focus-visible {
+    outline-offset: -3px;
+  }
+  .of .of-pipeline-n {
+    font-size: 1.625rem;
+    font-weight: 750;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+  .of .of-pipeline-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-weight: 650;
+  }
+  .of a.of-pipeline-cell:hover .of-pipeline-title {
+    text-decoration: underline;
+    text-decoration-color: var(--color-sf-sun);
+    text-underline-offset: 4px;
+  }
+  .of .of-pipeline-note {
+    font-size: 0.75rem;
+    color: var(--color-gray-600);
+  }
+  .of .of-pipeline > li[data-empty] .of-pipeline-n,
+  .of .of-pipeline > li[data-empty] .of-pipeline-title {
+    color: var(--color-gray-500);
+  }
+  /* Chart bars (bar-chart.tsx): the amber at 3:1 or more on the card, lighter under the pointer. */
+  .of .of-bar {
+    fill: #a86c34;
+    transition: fill 120ms ease;
+  }
+  .of .of-bar-hit:hover .of-bar {
+    fill: #c28b56;
+  }
+  .of .of-bar.of-bar-below {
+    fill: var(--color-gray-500);
+  }
+  /* A form's buttons kept in view at the foot of the screen while a long form scrolls (above the phone's bottom bar). */
+  .of .of-actionbar {
+    position: sticky;
+    bottom: calc(var(--of-bar-h) + 0.5rem);
+    z-index: 15;
+    margin-inline: -0.75rem;
+    border-radius: 1rem;
+    border: 1px solid var(--color-gray-300);
+    background: var(--color-white);
+    padding: 0.625rem 0.75rem;
+    box-shadow: 0 8px 24px -14px rgb(43 33 28 / 0.35);
+  }
+  @media (min-width: 64rem) {
+    .of .of-actionbar {
+      bottom: 1rem;
+    }
+  }
+  /* A small modal task (native dialog: focus kept inside, Escape closes, focus returns to the button that opened it). */
+  .of dialog.of-dialog {
+    width: min(28rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    border: 0;
+    border-radius: 1.25rem;
+    background: var(--color-white);
+    color: var(--color-gray-900);
+    padding: 1.25rem;
+    box-shadow: 0 24px 60px -24px rgb(43 33 28 / 0.5);
+  }
+  .of dialog.of-dialog[open] {
+    animation: of-pop 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .of dialog.of-dialog::backdrop {
+    background: rgb(43 33 28 / 0.45);
+    animation: of-fade 180ms ease;
+  }
+  @keyframes of-pop {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem) scale(0.98);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .of *,
     .of *::before,
     .of dialog.of-drawer::backdrop,
+    .of dialog.of-dialog::backdrop,
     .of *::after {
       transition-duration: 0ms !important;
       animation: none !important;
     }
+  }
+}
+
+/* =====================================================================================================================
+   BabySunRay Admin, the measured workroom (docs/design/admin-design-system.md). Scoped to `.ad`, the Admin root, so the
+   storefront and the tracking page are untouched. shadcn/ui components (src/components/ui) read these semantic tokens.
+   Cocoa rail, crisp white work surfaces on a pale stone ground, cocoa for the one primary action, amber ("the tape") for
+   progress, selection and focus; the growth-chart tints only as data. Contrast on white: foreground 16:1, muted text 6.1:1,
+   input outline 3.1:1, focus ring 5.2:1, tape-strong marks 3.6:1. Amber is never small text on white.
+   ===================================================================================================================== */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-tape: var(--tape);
+  --color-tape-strong: var(--tape-strong);
+  --color-tape-soft: var(--tape-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+@theme {
+  --shadow-panel: 0 1px 2px 0 rgb(31 26 23 / 0.05);
+  --shadow-raised: 0 1px 2px 0 rgb(31 26 23 / 0.06), 0 4px 12px -4px rgb(31 26 23 / 0.08);
+  --shadow-pop: 0 12px 32px -8px rgb(31 26 23 / 0.22), 0 2px 6px -2px rgb(31 26 23 / 0.1);
+  --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  .ad {
+    --background: #f5f5f3;
+    --foreground: #1c1815;
+    --card: #ffffff;
+    --card-foreground: #1c1815;
+    --popover: #ffffff;
+    --popover-foreground: #1c1815;
+    --primary: #332923;
+    --primary-foreground: #ffffff;
+    --secondary: #efeeeb;
+    --secondary-foreground: #332923;
+    --muted: #f0efec;
+    --muted-foreground: #655f59;
+    --accent: #f1f0ed;
+    --accent-foreground: #1c1815;
+    --destructive: #b03e2c;
+    --destructive-soft: #fbebe7;
+    --border: #e6e3df;
+    --input: #9c9084;
+    --ring: #8a5a2b;
+    --tape: #c28b56;
+    --tape-strong: #a8723f;
+    --tape-soft: #f7eee4;
+    --success: #2c7349;
+    --success-soft: #e6f1e9;
+    --warning: #80521f;
+    --warning-soft: #f7eee4;
+    --info: #2e5a73;
+    --info-soft: #e1ecf2;
+    --chart-1: #85480f;
+    --chart-2: #c9872f;
+    --chart-3: #5e7f6a;
+    --chart-4: #4f7891;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #544f49;
+    --sidebar-muted: #655f59;
+    --sidebar-accent: #efeeeb;
+    --sidebar-accent-foreground: #1c1815;
+    --sidebar-border: #e6e3df;
+    --sidebar-ring: #8a5a2b;
+    font-family: var(--font-fl-text), var(--font-fl-bn-text), "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: #c9c1b6 transparent;
+  }
+  .ad :lang(bn) {
+    font-family: var(--font-fl-bn-text), var(--font-fl-text), "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
+  }
+  .ad *,
+  .ad ::before,
+  .ad ::after {
+    border-color: var(--border);
+  }
+  .ad ::selection {
+    background: var(--tape-soft);
+  }
+  .ad :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .ad a {
+    text-underline-offset: 3px;
+    text-decoration-color: var(--tape);
+  }
+  .ad input[type="checkbox"],
+  .ad input[type="radio"] {
+    accent-color: var(--primary);
+  }
+}
+
+/* Overlays (Radix data-state). Popovers grow from their trigger; dialogs stay centred; sheets slide from their edge. Exits
+   are shorter than entrances. Keyboard-opened, frequent surfaces (the command palette) do not animate. */
+@keyframes ad-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes ad-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes ad-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ad-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ad-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes ad-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes ad-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes ad-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ad-from-bottom {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ad-to-bottom {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes ad-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@layer components {
+  .ad-pop {
+    transform-origin: var(--radix-popper-transform-origin, center);
+  }
+  .ad-pop[data-state="open"],
+  .ad-pop[data-state="delayed-open"],
+  .ad-pop[data-state="instant-open"] {
+    animation: ad-pop-in 150ms var(--ease-snappy);
+  }
+  .ad-pop[data-state="closed"] {
+    animation: ad-pop-out 100ms ease-out forwards;
+  }
+  .ad-pop[data-state="instant-open"] {
+    animation-duration: 0ms;
+  }
+  .ad-overlay[data-state="open"] {
+    animation: ad-fade-in 200ms ease-out;
+  }
+  .ad-overlay[data-state="closed"] {
+    animation: ad-fade-out 150ms ease-out forwards;
+  }
+  .ad-dialog[data-state="open"] {
+    animation: ad-pop-in 180ms var(--ease-snappy);
+  }
+  .ad-dialog[data-state="closed"] {
+    animation: ad-fade-out 120ms ease-out forwards;
+  }
+  .ad-sheet[data-side="left"][data-state="open"] {
+    animation: ad-from-left 280ms var(--ease-drawer);
+  }
+  .ad-sheet[data-side="left"][data-state="closed"] {
+    animation: ad-to-left 200ms var(--ease-drawer) forwards;
+  }
+  .ad-sheet[data-side="right"][data-state="open"] {
+    animation: ad-from-right 300ms var(--ease-drawer);
+  }
+  .ad-sheet[data-side="right"][data-state="closed"] {
+    animation: ad-to-right 200ms var(--ease-drawer) forwards;
+  }
+  .ad-sheet[data-side="bottom"][data-state="open"] {
+    animation: ad-from-bottom 300ms var(--ease-drawer);
+  }
+  .ad-sheet[data-side="bottom"][data-state="closed"] {
+    animation: ad-to-bottom 200ms var(--ease-drawer) forwards;
+  }
+  .ad-skeleton {
+    background: linear-gradient(90deg, var(--muted) 0%, #e9e5df 50%, var(--muted) 100%) 0 0 / 200% 100%;
+    animation: ad-shimmer 1.4s linear infinite;
+  }
+  /* Pressable controls answer a press. */
+  .ad-press {
+    transition:
+      transform 140ms var(--ease-snappy),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease;
+  }
+  .ad-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-pop[data-state="open"],
+  .ad-dialog[data-state="open"],
+  .ad-sheet[data-state="open"] {
+    animation: ad-fade-in 120ms ease-out;
+  }
+  .ad-pop[data-state="closed"],
+  .ad-dialog[data-state="closed"],
+  .ad-sheet[data-state="closed"] {
+    animation: ad-fade-out 100ms ease-out forwards;
+  }
+  .ad-skeleton {
+    animation: none;
+  }
+  .ad-press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Pages not yet rebuilt keep their First Light components (`.of`), drawn here in the new Admin palette: white panels on the
+   stone ground, cocoa primary buttons, 8 px controls. Remove page by page as each page moves to src/components/ui. */
+.ad .of {
+  --color-white: #ffffff;
+  --color-of-canvas: transparent;
+  --color-gray-50: #f7f6f3;
+  --color-gray-100: #f0eeea;
+  --color-gray-200: #e4e0d9;
+  --color-gray-300: #d9d3ca;
+  --color-gray-400: #9c9084;
+  --color-gray-500: #7d7268;
+  --color-gray-600: #635950;
+  --color-gray-700: #4e453e;
+  --color-gray-800: #3a322c;
+  --color-gray-900: #1f1a17;
+  background: transparent;
+}
+@layer components {
+  .ad .of .of-card {
+    border-radius: 0.75rem;
+    border-color: var(--border);
+    background: var(--card);
+    box-shadow: var(--shadow-panel);
+  }
+  .ad .of .of-btn {
+    border-radius: 0.5rem;
+    padding: 0 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  @media (min-width: 64rem) {
+    .ad .of .of-btn:not(.of-btn-sm) {
+      min-height: 2.5rem;
+    }
+  }
+  .ad .of .of-btn-primary {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ad .of .of-btn-primary:hover {
+    background: #43362e;
+  }
+  .ad .of .of-btn-line {
+    background: var(--card);
+    box-shadow:
+      inset 0 0 0 1px #d6d0c6,
+      var(--shadow-panel);
+  }
+  .ad .of .of-btn-line:hover {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--input);
+  }
+  .ad .of .of-input {
+    border-width: 1px;
+    border-color: var(--input);
+    border-radius: 0.5rem;
+  }
+  .ad .of .of-input:focus {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px rgb(194 139 86 / 0.25);
+  }
+  .ad .of .of-chip {
+    border-radius: 0.5rem;
+  }
+  .ad .of .of-chip[aria-current="page"] {
+    background: var(--primary);
+  }
+}
+
+/* The phone's bottom bar (shell.tsx): icon and word together, the current item marked in amber. */
+.ad {
+  --ad-bar-h: 4.25rem;
+}
+@layer components {
+  .ad .ad-tab {
+    position: relative;
+    display: flex;
+    height: 100%;
+    width: 100%;
+    cursor: pointer;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+  .ad .ad-tab svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    stroke-width: 1.75;
+  }
+  .ad .ad-tab[aria-current="page"] {
+    color: var(--foreground);
+  }
+  .ad .ad-tab[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    height: 3px;
+    width: 1.75rem;
+    border-radius: 0 0 3px 3px;
+    background: var(--tape);
   }
 }

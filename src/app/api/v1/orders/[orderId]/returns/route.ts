@@ -1,5 +1,6 @@
 import { apiPost, methodNotAllowed, parsePath } from "@/api/v1/http";
 import { createReturnRequest, orderPath, toOrderDto } from "@/api/v1/order-schemas";
+import { orderView } from "@/modules/orders/access";
 import { createReturnOnce } from "@/modules/orders/operations";
 
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ export const POST = apiPost<{ orderId: string }, typeof createReturnRequest>(
       items: body.items,
       note: body.note ?? null,
     });
-    return { value: toOrderDto(value), replayed };
+    return { value: toOrderDto(orderView(principal, value)), replayed };
   },
 );
 

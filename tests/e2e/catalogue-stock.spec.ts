@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { clearSignInLimits, fillNewProduct, signIn, submitAndWait, testDatabase, uniqueName, openPanel } from "./support";
+import { clearSignInLimits, fillNewProduct, signIn, submitAndWait, testDatabase, uniqueName, openPanel, openSection, addSize, headerSave, newSizeRow } from "./support";
 
 // The Owner's catalogue and stock work in a real browser: every step goes through the Server Actions, the
 // shared operations and PostgreSQL. Fictional products only.
@@ -14,24 +14,17 @@ const BANGLA_DESCRIPTION = "নরম সুতি, শিশুর ত্বক
 
 async function createProduct(page: Page, slug: string, nameEn = "E2E Cotton Romper"): Promise<string> {
   await page.getByRole("link", { name: "Add product" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "New draft product" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New product" })).toBeVisible();
   await fillNewProduct(page, { slug, nameEn, nameBn: BANGLA_NAME, descriptionBn: BANGLA_DESCRIPTION });
   await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(page.getByRole("status")).toHaveText("Draft product created.");
+  await expect(page.getByRole("status")).toHaveText("Draft created. Customers cannot see it until it is published.");
   const match = /\/admin\/products\/([0-9a-f-]{36})/.exec(page.url());
   if (!match) throw new Error("Not on a product page.");
   return match[1];
 }
 
 async function addVariant(page: Page, sku: string, price = "850.50"): Promise<void> {
-  await openPanel(page, "Add a variant");
-  const form = page.getByRole("region", { name: "Add a variant" });
-  await form.getByLabel("SKU").fill(sku.toLowerCase());
-  await form.getByLabel("Size").fill("0-3M");
-  await form.getByLabel("Colour").fill("Ivory");
-  await form.getByLabel("Price (BDT)").fill(price);
-  await form.getByRole("button", { name: "Add variant" }).click();
-  await expect(page.getByRole("status")).toHaveText("Variant added.");
+  await addSize(page, { sku: sku.toLowerCase(), size: "0-3M", colour: "Ivory", price });
 }
 
 async function onHand(page: Page): Promise<string> {
@@ -56,17 +49,18 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   const { slug, sku } = uniqueName("e2e-flow");
   const productId = await createProduct(page, slug);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("E2E Cotton Romper");
-  // Bangla text is stored and shown exactly as typed.
-  await expect(page.getByText(BANGLA_NAME, { exact: true })).toBeVisible();
-  await expect(page.getByText(BANGLA_DESCRIPTION, { exact: true })).toBeVisible();
+  // Bangla text is stored and shown exactly as typed (in the header and in the product text).
+  await expect(page.getByText(BANGLA_NAME, { exact: true }).first()).toBeVisible();
+  await openSection(page, "Name and description");
+  await expect(page.getByLabel("Description (Bangla)")).toHaveValue(BANGLA_DESCRIPTION);
 
   await addVariant(page, sku);
   const row = page.getByRole("row", { name: new RegExp(sku) });
   await expect(row).toContainText("850.50");
   await expect(row).toContainText("0-3M");
 
-  await row.getByRole("link", { name: sku, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(sku);
+  await row.getByRole("link", { name: `Stock of ${sku}` }).click();
+  await expect(page.getByRole("main")).toContainText(sku);
   expect(await onHand(page)).toBe("0");
 
   const receive = page.getByRole("region", { name: "Receive stock" });
@@ -76,7 +70,7 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   await expect(page.getByRole("status")).toHaveText("Stock receipt recorded.");
   expect(await onHand(page)).toBe("12");
 
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Remove units").check();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("2");
   await adjust.getByLabel("Reason").fill("Two damaged in storage");
@@ -94,7 +88,7 @@ test("create a draft product with a Bangla name, add a SKU, receive and adjust s
   await expect(ledger.getByRole("row").nth(2)).toContainText("Two damaged in storage");
   await expect(ledger.getByRole("row").nth(2)).toContainText("You");
 
-  await page.goto(`/admin/products/${productId}`);
+  await page.goto(`/admin/products/${productId}/variants`);
   await expect(page.getByRole("row", { name: new RegExp(sku) })).toContainText("10");
   expect(await movementsOf(sku)).toEqual([
     { type: "receipt", delta: 12, reason: "E2E delivery 1" },
@@ -132,7 +126,7 @@ test("a retry after a lost response does not record the movement twice", async (
     }
     await route.continue();
   });
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Add units").check();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("7");
   await adjust.getByLabel("Reason").fill("Found in back room");
@@ -153,37 +147,42 @@ test("wrong inputs get understandable errors and keep what was typed", async ({ 
   await fillNewProduct(page, { slug: "Not A Valid Slug!", nameBn: BANGLA_NAME });
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Slug");
-  await expect(page.getByLabel("Slug")).toHaveValue("Not A Valid Slug!");
+  await expect(page.getByLabel("Web address")).toHaveValue("Not A Valid Slug!");
   await expect(page.getByLabel("Name (Bangla)")).toHaveValue(BANGLA_NAME);
 
-  await page.getByLabel("Slug").fill(slug);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByLabel("Name (Bangla)").fill("");
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("name in English or Bangla");
 
   await page.getByLabel("Name (Bangla)").fill(BANGLA_NAME);
   await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(page.getByRole("status")).toHaveText("Draft product created.");
+  await expect(page.getByRole("status")).toHaveText("Draft created. Customers cannot see it until it is published.");
 
-  await openPanel(page, "Add a variant");
-  const form = page.getByRole("region", { name: "Add a variant" });
-  await form.getByLabel("SKU").fill(sku);
-  for (const price of ["abc", "8.505", "-5", "0"]) {
-    await form.getByLabel("Price (BDT)").fill(price);
-    await submitAndWait(page, form.getByRole("button", { name: "Add variant" }));
-    await expect(form.getByRole("alert")).toContainText("Price");
-    await expect(form.getByLabel("Price (BDT)")).toHaveValue(price);
+  await newSizeRow(page, { sku, price: "abc" });
+  const price = page.getByLabel("Price in taka, new row 1", { exact: true });
+  for (const wrong of ["abc", "8.505", "-5", "0"]) {
+    await price.fill(wrong);
+    await headerSave(page).click();
+    await expect(price).toHaveAccessibleDescription(/taka/i);
+    await expect(price).toHaveAttribute("aria-invalid", "true");
+    await expect(price).toHaveValue(wrong);
   }
-  await form.getByLabel("Price (BDT)").fill("100");
-  await form.getByRole("button", { name: "Add variant" }).click();
-  await expect(page.getByRole("status")).toHaveText("Variant added.");
+  await price.fill("100");
+  await headerSave(page).click();
+  await expect(page.getByRole("status")).toHaveText("1 size saved");
 
-  // A second variant with the same SKU (in another case) is refused. With a variant there, the form starts closed.
-  await openPanel(page, "Add a variant");
-  await form.getByLabel("SKU").fill(sku.toLowerCase());
-  await form.getByLabel("Price (BDT)").fill("100");
-  await form.getByRole("button", { name: "Add variant" }).click();
-  await expect(form.getByRole("alert")).toContainText("already exists");
+  // A second size with the same SKU (in another case) is refused.
+  await newSizeRow(page, { sku: sku.toLowerCase(), size: "3-6M", price: "100" });
+  await headerSave(page).click();
+  await expect(page.getByLabel("SKU, new row 1", { exact: true })).toHaveAccessibleDescription("This SKU is already used here");
+  await page.getByRole("button", { name: "Remove, new row 1" }).click();
+  const db = await testDatabase();
+  try {
+    expect((await db.query("select sku from variants where upper(sku) = $1", [sku])).rows).toHaveLength(1);
+  } finally {
+    await db.end();
+  }
 
   await page.goto(`/admin/skus/${sku}`);
   const receive = page.getByRole("region", { name: "Receive stock" });
@@ -192,7 +191,7 @@ test("wrong inputs get understandable errors and keep what was typed", async ({ 
     await submitAndWait(page, receive.getByRole("button", { name: "Record receipt" }));
     await expect(receive.getByRole("alert")).toBeVisible();
   }
-  const adjust = page.getByRole("region", { name: "Adjust stock" });
+  const adjust = await openPanel(page, "Adjust stock");
   await adjust.getByLabel("Remove units").check();
   await adjust.getByRole("textbox", { name: /^Units/ }).fill("1");
   await adjust.getByLabel("Reason").fill("Counting error");

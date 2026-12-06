@@ -23,7 +23,10 @@ export async function signIn(page: Page): Promise<void> {
   await page.getByLabel("Email").fill(E2E_OWNER.email);
   await page.getByLabel("Password").fill(ownerPassword());
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  // Every role lands on its dashboard; the tests start from the product list, as before.
+  await expect(page).toHaveURL(/\/admin\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await page.goto("/admin");
   await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
 }
 
@@ -57,6 +60,13 @@ export function uniqueName(prefix: string): { slug: string; sku: string } {
 export async function submitAndWait(page: Page, button: Locator): Promise<void> {
   const answer = page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined);
   await button.click();
+  // A confirmation asked in Admin's own dialog is answered here: waiting for a response is not an action, so a locator
+  // handler (acceptConfirmations) would not run.
+  const confirm = page.getByTestId("confirm-accept");
+  await confirm
+    .waitFor({ state: "visible", timeout: 1_000 })
+    .then(() => confirm.click())
+    .catch(() => undefined);
   await answer;
 }
 
@@ -171,33 +181,55 @@ export async function seedStorefrontProduct(options: { featured?: boolean } = {}
   }
 }
 
-/** Fills the new-product form: Bangla text is on its tab, the web address under "Web address (advanced)". */
+/** Fills the new-product form: English and Bangla side by side; a description waits behind its button. */
 export async function fillNewProduct(page: Page, v: { slug?: string; nameEn?: string; nameBn?: string; descriptionBn?: string }) {
   if (v.nameEn !== undefined) await page.getByLabel("Name (English)").fill(v.nameEn);
-  if (v.nameBn !== undefined || v.descriptionBn !== undefined) {
-    await page.getByRole("tab", { name: "Bangla" }).click();
-    if (v.nameBn !== undefined) await page.getByLabel("Name (Bangla)").fill(v.nameBn);
-    if (v.descriptionBn !== undefined) await page.getByLabel("Description (Bangla)").fill(v.descriptionBn);
+  if (v.nameBn !== undefined) await page.getByLabel("Name (Bangla)").fill(v.nameBn);
+  if (v.descriptionBn !== undefined) {
+    await page.getByRole("button", { name: "Add a description now" }).click();
+    await page.getByLabel("Description (Bangla)").fill(v.descriptionBn);
   }
-  if (v.slug !== undefined) {
-    const advanced = page.locator("details", { hasText: "Web address (advanced)" });
-    if (!(await advanced.evaluate((el) => (el as HTMLDetailsElement).open))) await advanced.locator("summary").click();
-    await page.getByLabel("Slug").fill(v.slug);
-  }
+  if (v.slug !== undefined) await page.getByLabel("Web address").fill(v.slug);
 }
 
 /** Opens an Admin action panel (a details element with this summary) unless it is already open. */
-export async function openPanel(page: Page, label: string): Promise<void> {
+/**
+ * Opens a less frequent task by its label and returns where its form is: a dialog opened by a button of that name (rebuilt
+ * pages), or a folded panel (`details.of-panel`) on pages not rebuilt yet.
+ */
+export async function openPanel(page: Page, label: string): Promise<Locator> {
+  const trigger = page.getByRole("button", { name: label, exact: true });
+  if (await trigger.count()) {
+    // The dialog the button opens (its title may say more than the button).
+    const dialog = page.getByRole("dialog");
+    // `next dev` can reload a page while it compiles, closing a dialog just opened; retry until it stays open.
+    await expect(async () => {
+      if (!(await dialog.isVisible())) await trigger.click();
+      await expect(dialog).toBeVisible({ timeout: 2_000 });
+    }).toPass();
+    return dialog;
+  }
   const panel = page.locator("details.of-panel").filter({ has: page.locator("summary", { hasText: label }) });
   // `next dev` can reload a page while it compiles, closing a panel just opened; retry until it stays open.
   await expect(async () => {
     if ((await panel.getAttribute("open")) === null) await panel.locator("summary").click();
     await expect(panel).toHaveAttribute("open", "", { timeout: 2_000 });
   }).toPass();
+  return panel;
 }
 
 /** No WCAG 2.1 A or AA violation that axe can detect on the page as it is now. */
 export async function expectNoAxeViolations(page: Page) {
+  // Judge the page at rest: a notice fading in is half transparent, which axe would measure as low contrast. Finite
+  // animations and transitions only (a loading shimmer runs forever and is skipped).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -216,4 +248,57 @@ export async function smallTargets(page: Page): Promise<string[]> {
     }
     return small;
   });
+}
+
+/**
+ * Accepts every confirmation the page asks: Admin's own confirmation dialog (its button marked confirm-accept) and, on
+ * pages not yet rebuilt, the browser's confirm(). The replacement for `page.on("dialog", (d) => d.accept())`.
+ */
+export async function acceptConfirmations(page: Page): Promise<void> {
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.addLocatorHandler(page.getByTestId("confirm-accept"), async (button) => {
+    await button.click();
+  });
+}
+
+/** Signs out through the account menu in the top bar. */
+export async function signOutFromMenu(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+/** The header's Save for the section being edited. */
+export function headerSave(page: Page): Locator {
+  return page.getByTestId("header-save").getByRole("button", { name: "Save" });
+}
+
+/** Adds a row in a draft's "Sizes and stock" section and fills it (nothing is saved). Returns the row. */
+export async function newSizeRow(page: Page, v: { sku: string; size?: string; colour?: string; price: string; stock?: string }): Promise<Locator> {
+  if (!new URL(page.url()).pathname.endsWith("/variants")) {
+    await openSection(page, "Sizes and stock");
+    await expect(page).toHaveURL(/\/variants(\?|$)/);
+  }
+  await page.getByRole("button", { name: "Add a row" }).click();
+  const n = await page.locator("[data-new-row]").count();
+  const field = (label: string) => page.getByLabel(`${label}, new row ${n}`, { exact: true });
+  await field("Size").selectOption(v.size ?? "none");
+  if (v.colour !== undefined) await field("Colour").fill(v.colour);
+  await field("Price in taka").fill(v.price);
+  await field("Starting stock").fill(v.stock ?? "0");
+  await page.getByRole("button", { name: `Change the SKU, new row ${n}` }).click();
+  await field("SKU").fill(v.sku);
+  return page.locator(`[data-new-row="${n}"]`);
+}
+
+/** Adds one size with no starting stock to a draft and waits for it to be saved. */
+export async function addSize(page: Page, v: { sku: string; size?: string; colour?: string; price: string }): Promise<void> {
+  await newSizeRow(page, v);
+  await headerSave(page).click();
+  await expect(page.getByRole("status")).toHaveText("1 size saved");
+  await expect(page.locator(`[data-variant="${v.sku.toUpperCase()}"]`)).toBeVisible();
+}
+
+/** Opens a section of the product workspace from its section rail (Overview, Name and description, Photos, Sizes and stock, ...). */
+export async function openSection(page: Page, name: string): Promise<void> {
+  await page.getByRole("navigation", { name: "Product sections" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
 }

@@ -26,6 +26,7 @@ import {
   type ProductListSummary,
 } from "@/modules/catalogue/service";
 import { DomainError } from "@/modules/domain-error";
+import { neverStocked } from "@/modules/inventory/opening-stock";
 import { bdt } from "./orders/_components/labels";
 import { ProductBulkBar } from "./products/_components/product-bulk-bar";
 import { AutoFilterForm } from "./_components/auto-submit";
@@ -124,14 +125,14 @@ function Thumb({ mediaId }: { mediaId: string | null }) {
   );
 }
 
-/** Stock for sale and stock in the room, told apart: an archived product holds stock but is not for sale. */
+/** What orders can take and what is in the room, told apart: an archived product holds stock but is not for sale. */
 function stockText(
   p: Product,
   s: ProductListSummary | undefined,
 ): { main: string; tone: "ok" | "bad" | "quiet"; sub: string } {
   if (!s) return { main: "—", tone: "quiet", sub: "" };
-  const skus = `${s.activeVariants} active ${s.activeVariants === 1 ? "SKU" : "SKUs"}`;
-  const room = `${s.onHandUnits} on hand`;
+  const room = `${s.onHandUnits} on hand${s.reservedUnits ? `, ${s.reservedUnits} reserved` : ""}`;
+  const sizes = `${s.availableVariants} of ${s.activeVariants} active ${s.activeVariants === 1 ? "size" : "sizes"}`;
   if (p.status === "archived")
     return {
       main: "Not for sale",
@@ -140,17 +141,18 @@ function stockText(
     };
   if (s.activeVariants === 0)
     return {
-      main: "No active SKU",
+      main: "No active size",
       tone: "quiet",
       sub: s.onHandUnits > 0 ? room : "",
     };
   if (s.availableUnits > 0)
     return {
-      main: `${s.availableUnits} for sale`,
+      main: `${s.availableUnits} available`,
       tone: "ok",
-      sub: `${room} · ${skus}`,
+      sub: `in ${sizes} · ${room}`,
     };
-  return { main: "Out of stock", tone: "bad", sub: `${room} · ${skus}` };
+  // Only a published product can be out of stock for a customer; a draft's zero is just a number.
+  return p.status === "published" ? { main: "Out of stock", tone: "bad", sub: `in all ${s.activeVariants} active sizes · ${room}` } : { main: "0 available", tone: "quiet", sub: `in ${sizes} · ${room}` };
 }
 
 /** A compact readiness indicator; the details stay on the product and preparation pages. */
@@ -227,8 +229,11 @@ export default async function ProductsPage({
   }
   const db = getDb();
   // Independent reads side by side: categories with the page of products, then flags, summaries and the rule.
-  const [categories, page] = await Promise.all([
+  const [categories, unstocked, page] = await Promise.all([
     listCategories(db),
+    roleHasPermission(principal.role, "stock:receive")
+      ? neverStocked(db).then((sizes) => sizes.length)
+      : Promise.resolve(0),
     searchError
       ? Promise.resolve({ items: [] as Product[], hasMore: false } as Awaited<
           ReturnType<typeof listProducts>
@@ -287,7 +292,7 @@ export default async function ProductsPage({
         }
       : null,
     stock
-      ? { key: "stock", text: stock === "in" ? "In stock" : "Out of stock" }
+      ? { key: "stock", text: stock === "in" ? "Some available" : "None available" }
       : null,
     missing
       ? {
@@ -305,8 +310,8 @@ export default async function ProductsPage({
   return (
     <AdminShell
       title="Products"
+      description="Your catalogue: drafts, published and archived products, with their stock and what they still need."
       current="products"
-      wide
       actions={
         <>
           <Link href="/admin/import" className="of-btn of-btn-line">
@@ -320,6 +325,16 @@ export default async function ProductsPage({
         </>
       }
     >
+      {unstocked ? (
+        <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm" data-testid="never-stocked">
+          <span>
+            <strong className="font-semibold">{unstocked}</strong> {unstocked === 1 ? "active size has" : "active sizes have"} never been stocked
+          </span>
+          <Link href="/admin/never-stocked" className="inline-flex min-h-11 items-center font-semibold underline lg:min-h-8">
+            See which
+          </Link>
+        </p>
+      ) : null}
       <div className="space-y-3">
         <div role="search" aria-label="Search products">
           <AutoFilterForm action="/admin" className="space-y-3">
@@ -428,8 +443,8 @@ export default async function ProductsPage({
                     className={FIELD}
                   >
                     <option value="">All</option>
-                    <option value="in">In stock</option>
-                    <option value="out">Out of stock</option>
+                    <option value="in">Some available</option>
+                    <option value="out">None available</option>
                   </select>
                 </div>
                 <div>
