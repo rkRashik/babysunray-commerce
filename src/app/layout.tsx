@@ -2,9 +2,15 @@ import type { Metadata } from "next";
 import { currentStoreIdentity } from "@/app/_design/identity";
 import "./globals.css";
 
-// The installation's own name (src/config/installation.ts), never another business's.
+// Use the configured business identity and the supplied, committed brand mark.
+// The website stays non-indexable while the public storefront is closed.
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: `${(await currentStoreIdentity()).storeName} (development build)`, robots: { index: false, follow: false } };
+  const identity = await currentStoreIdentity();
+  return {
+    title: identity.storeName,
+    icons: { icon: "/brand/mark.png", apple: "/brand/mark.png" },
+    robots: { index: false, follow: false },
+  };
 }
 
 export default function RootLayout({
